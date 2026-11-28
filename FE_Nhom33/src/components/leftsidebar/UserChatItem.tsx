@@ -5,6 +5,8 @@ interface UserChatItemProps {
   chat: ChatTarget;
   isSelected: boolean;
   isOnline?: boolean;
+  tag?: string;
+  onSetTag?: (chat: ChatTarget, tag: string) => void;
   onSelect: (chat: ChatTarget) => void;
 }
 
@@ -12,6 +14,8 @@ export default function UserChatItem({
   chat,
   isSelected,
   isOnline = false,
+  tag,
+  onSetTag,
   onSelect,
 }: UserChatItemProps) {
   return (
@@ -45,11 +49,26 @@ export default function UserChatItem({
           >
             {chat.name}
           </h4>
-          <span className="text-[11px] text-gray-400">
+          <span className="mr-1 text-[11px] text-gray-400">
             {DateUtil.formatChatTime(chat.actionTime)}
           </span>
+          <select
+            aria-label="Gắn nhãn cuộc trò chuyện"
+            value={tag ?? ""}
+            onClick={(event) => event.stopPropagation()}
+            onChange={(event) => onSetTag?.(chat, event.target.value)}
+            className="max-w-[86px] rounded border border-gray-200 bg-white px-1 py-0.5 text-[10px] text-gray-600 outline-none"
+          >
+            <option value="">—</option>
+            <option value="Công việc">Công việc</option>
+            <option value="Bạn bè">Bạn bè</option>
+            <option value="Gia đình">Gia đình</option>
+            <option value="Quan trọng">Quan trọng</option>
+          </select>
         </div>
-        <p className="text-xs text-gray-500 truncate">Nhấn để trò chuyện...</p>
+        <p className="text-xs text-gray-500 truncate">
+          {tag ? `Nhãn: ${tag}` : "Nhấn để trò chuyện..."}
+        </p>
       </div>
     </div>
   );

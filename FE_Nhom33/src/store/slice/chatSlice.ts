@@ -259,6 +259,22 @@ const chatSlice = createSlice({
     ) {
       state.onlineUsers[action.payload.username] = action.payload.status;
     },
+    addRoomMember(
+      state,
+      action: PayloadAction<{ roomName: string; member: RoomMember }>
+    ) {
+      const room = state.roomHistory[action.payload.roomName];
+      if (!room) return;
+      const exists = room.members.some(
+        (member) => member.name.toLowerCase() === action.payload.member.name.toLowerCase()
+      );
+      if (exists) return;
+      room.members.push(action.payload.member);
+      const target = state.userList.find(
+        (item) => item.type === 1 && item.name === action.payload.roomName
+      );
+      if (target) target.memberCount = room.members.length;
+    },
     setViewAttachmentIndex(
       state,
       action: PayloadAction<{ state: boolean; index: number }>
@@ -345,6 +361,7 @@ export const {
   setRoomHistory,
   addIncomingMessage,
   setUserOnlineStatus,
+  addRoomMember,
   setViewAttachmentIndex,
   setOpenCreateRoom,
   setOpenJoinRoom,

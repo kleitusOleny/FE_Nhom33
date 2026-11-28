@@ -4,12 +4,16 @@ import type { ChatTarget } from "@/store/slice/chatSlice";
 interface GroupChatItemProps {
   chat: ChatTarget;
   isSelected: boolean;
+  tag?: string;
+  onSetTag?: (chat: ChatTarget, tag: string) => void;
   onSelect: (chat: ChatTarget) => void;
 }
 
 export default function GroupChatItem({
   chat,
   isSelected,
+  tag,
+  onSetTag,
   onSelect,
 }: GroupChatItemProps) {
   return (
@@ -34,6 +38,20 @@ export default function GroupChatItem({
           <BsPeopleFill size={9} />
         </span>
       </button>
+      <select
+        aria-label={`Gắn nhãn nhóm ${chat.name}`}
+        title={tag ? `Nhãn: ${tag}` : "Gắn nhãn nhóm"}
+        value={tag ?? ""}
+        onClick={(event) => event.stopPropagation()}
+        onChange={(event) => onSetTag?.(chat, event.target.value)}
+        className="absolute bottom-0 h-3 w-10 rounded border border-gray-200 bg-white text-[8px] text-gray-600 opacity-0 group-hover:opacity-100 focus:opacity-100"
+      >
+        <option value="">—</option>
+        <option value="Công việc">CV</option>
+        <option value="Bạn bè">Bạn</option>
+        <option value="Gia đình">GĐ</option>
+        <option value="Quan trọng">Quan trọng</option>
+      </select>
     </div>
   );
 }

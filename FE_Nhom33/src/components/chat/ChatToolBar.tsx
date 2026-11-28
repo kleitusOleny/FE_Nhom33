@@ -1,4 +1,4 @@
-import { Bold, Heading, Italic, Link, List, ListOrdered, TextQuote, Underline } from "lucide-react";
+import { Bold, Heading, Italic, Link, List, ListOrdered, Palette, TextQuote, Underline } from "lucide-react";
 import { useCallback, useEffect, useState, type RefObject } from "react";
 
 export function ChatToolBar({
@@ -9,6 +9,16 @@ export function ChatToolBar({
     onInsert?: () => void;
 }) {
     const [active, setActive] = useState<Record<string, boolean>>({});
+    const [colorOpen, setColorOpen] = useState(false);
+
+    const COLOR_OPTIONS = [
+        { key: "red", label: "Đỏ", value: "#dc2626" },
+        { key: "green", label: "Xanh lá", value: "#16a34a" },
+        { key: "blue", label: "Xanh dương", value: "#2563eb" },
+        { key: "yellow", label: "Vàng", value: "#ca8a04" },
+        { key: "purple", label: "Tím", value: "#9333ea" },
+        { key: "orange", label: "Cam", value: "#ea580c" },
+    ];
 
     const syncActive = useCallback(() => {
         const el = inputRef.current;
@@ -82,6 +92,11 @@ export function ChatToolBar({
         if (inputRef?.current) insertAtCursor(inputRef.current, start, end);
     };
 
+    const handleColor = (color: string) => {
+        if (!inputRef?.current) return;
+        insertAtCursor(inputRef.current, `[[${color}]]`, `[[/${color}]]`);
+    };
+
     const handleLine = (prefix: string) => {
         if (!inputRef?.current) return;
         const element = inputRef.current;
@@ -146,6 +161,35 @@ export function ChatToolBar({
                     />
                 </div>
             ))}
+            <div className="relative ml-1">
+                <button
+                    type="button"
+                    title="Màu chữ"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => setColorOpen((open) => !open)}
+                    className={`rounded p-1.5 transition-colors cursor-pointer ${colorOpen ? "bg-blue-100 text-blue-600" : "text-gray-700 hover:bg-gray-100 hover:text-gray-900"}`}
+                >
+                    <Palette size={"1.5rem"} />
+                </button>
+                {colorOpen && (
+                    <div className="absolute bottom-full left-0 z-30 mb-2 grid grid-cols-3 gap-1 rounded-lg border border-gray-200 bg-white p-2 shadow-lg">
+                        {COLOR_OPTIONS.map((color) => (
+                            <button
+                                key={color.key}
+                                type="button"
+                                title={color.label}
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={() => {
+                                    handleColor(color.key);
+                                    setColorOpen(false);
+                                }}
+                                className="h-6 w-6 rounded-full border border-white shadow-sm hover:scale-110 transition-transform"
+                                style={{ backgroundColor: color.value }}
+                            />
+                        ))}
+                    </div>
+                )}
+            </div>
         </div>
     );
 }

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
+import { useNavigate } from "react-router-dom";
 import * as Popover from "@radix-ui/react-popover";
-import { LogOut, Settings } from "lucide-react";
+import { Contact, LogOut, Settings, Tag } from "lucide-react";
 import { BsPeopleFill } from "react-icons/bs";
 import Search from "@/components/leftsidebar/Search.tsx";
 import ChatFilterBar from "@/components/leftsidebar/ChatFilterBar.tsx";
@@ -19,12 +20,34 @@ import type { AppDispatch, RootState } from "@/store/store";
 
 export default function LeftSideBar() {
   const dispatch = useDispatch<AppDispatch>();
+  const navigate = useNavigate();
   const { userList, currentTarget, onlineUsers, loadingUserList } = useSelector(
     (state: RootState) => state.chat
   );
 
   const [keyword, setKeyword] = useState("");
   const [_filterTab, setFilterTab] = useState<"priority" | "pinned">("priority");
+  const [chatTags, setChatTags] = useState<Record<string, string>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem("chat_tags") ?? "{}") as Record<string, string>;
+    } catch {
+      return {};
+    }
+  });
+  const [activeTag, setActiveTag] = useState("all");
+  const [tagMenuOpen, setTagMenuOpen] = useState(false);
+
+  const TAGS = ["Công việc", "Bạn bè", "Gia đình", "Quan trọng"];
+
+  const setChatTag = (chat: ChatTarget, tag: string) => {
+    setChatTags((prev) => {
+      const next = { ...prev };
+      if (tag) next[chat.name] = tag;
+      else delete next[chat.name];
+      localStorage.setItem("chat_tags", JSON.stringify(next));
+      return next;
+    });
+  };
   const [menuOpen, setMenuOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const pendingUserRef = useRef("");
@@ -167,10 +190,12 @@ export default function LeftSideBar() {
     chatSocketService.createRoom(targetName);
   };
 
-  const groupChats = userList.filter((chat) => chat.type === 1);
+  const matchesTag = (chat: ChatTarget) => activeTag === "all" || chatTags[chat.name] === activeTag;
+  const groupChats = userList.filter((chat) => chat.type === 1 && matchesTag(chat));
   const dmChats = userList.filter(
     (chat) =>
       chat.type === 0 &&
+      matchesTag(chat) &&
       chat.name.toLowerCase().includes(keyword.trim().toLowerCase())
   );
 
@@ -210,7 +235,7 @@ export default function LeftSideBar() {
             >
               <button
                 type="button"
-                onClick={() => setMenuOpen(false)}
+                onClick={() => { setMenuOpen(false); navigate("/settings"); }}
                 className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg hover:bg-gray-100 transition-colors text-left cursor-pointer"
               >
                 <Settings size={16} />
@@ -228,6 +253,15 @@ export default function LeftSideBar() {
             </Popover.Content>
           </Popover.Portal>
         </Popover.Root>
+
+        <button
+            type="button"
+            title="Danh bạ"
+            onClick={() => navigate("/contacts")}
+            className="w-11 h-11 rounded-2xl bg-white border border-gray-200 text-indigo-600 flex items-center justify-center shadow-xs shrink-0 hover:bg-indigo-50 transition-colors cursor-pointer"
+        >
+            <Contact size={18} />
+        </button>
 
         <div className="w-8 h-px bg-gray-300 shrink-0" />
 
@@ -249,6 +283,8 @@ export default function LeftSideBar() {
                 key={`1-${chat.name}`}
                 chat={chat}
                 isSelected={isSelected}
+                tag={chatTags[chat.name]}
+                onSetTag={setChatTag}
                 onSelect={handleSelectChat}
               />
             );
@@ -271,7 +307,38 @@ export default function LeftSideBar() {
           </div>
         )}
 
-        <ChatFilterBar onTabChange={(tab) => setFilterTab(tab)} />
+        <ChatFilterBar
+            onTabChange={(tab) => setFilterTab(tab)}
+            onFilterClick={() => setTagMenuOpen((open) => !open)}
+        />
+
+        {tagMenuOpen && (
+            <div className="border-b border-gray-200 bg-gray-50 px-4 py-2 text-xs">
+                <p className="mb-1 font-semibold text-gray-500">Lọc theo nhãn</p>
+                <div className="flex flex-wrap gap-1">
+                    <button
+                        type="button"
+                        onClick={() => setActiveTag("all")}
+                        className={`rounded-full px-2 py-1 ${activeTag === "all" ? "bg-indigo-600 text-white" : "bg-white text-gray-600 hover:bg-gray-100"}`}
+                    >
+                        Tất cả
+                    </button>
+                    {TAGS.map((tag) => (
+                        <button
+                            key={tag}
+                            type="button"
+                            onClick={() => setActiveTag(tag)}
+                            className={`rounded-full px-2 py-1 ${activeTag === tag ? "bg-indigo-600 text-white" : "bg-white text-gray-600 hover:bg-gray-100"}`}
+                        >
+                            {tag}
+                        </button>
+                    ))}
+                </div>
+                <p className="mt-1 flex items-center gap-1 text-gray-400">
+                    <Tag size={11} /> Gắn nhãn bằng biểu tượng ở mỗi cuộc trò chuyện
+                </p>
+            </div>
+        )}
 
         <div className="flex-1 overflow-y-auto divide-y divide-gray-100">
           {loadingUserList && dmChats.length === 0 ? (
@@ -294,6 +361,8 @@ export default function LeftSideBar() {
                   chat={chat}
                   isSelected={isSelected}
                   isOnline={Boolean(onlineUsers[chat.name])}
+                  tag={chatTags[chat.name]}
+                  onSetTag={setChatTag}
                   onSelect={handleSelectChat}
                 />
               );

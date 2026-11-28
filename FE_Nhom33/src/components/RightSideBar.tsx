@@ -7,7 +7,8 @@ import {WebsocketInstance} from "@/socket/WebsocketInstance";
 import {WebSocketEvent} from "@/socket/types/WebSoketMessage";
 import {chatSocketService} from "@/services/chatSocketService";
 import {getAttachmentKind, getFileNameFromUrl} from "@/services/storageService";
-import {removeChatTarget, type ChatMessage} from "@/store/slice/chatSlice";
+import {addRoomMember, removeChatTarget, type ChatMessage} from "@/store/slice/chatSlice";
+import { toast } from "@/components/common/Toaster";
 import type {AppDispatch, RootState} from "@/store/store";
 import {DateUtil} from "@/utils/DateUtil";
 
@@ -58,6 +59,8 @@ export default function RightSideBar() {
     const {currentTarget, roomHistory, peopleHistory, onlineUsers} = useSelector((state: RootState) => state.chat);
 
     const [leaveError, setLeaveError] = useState<string | null>(null);
+    const [showAddMember, setShowAddMember] = useState(false);
+    const [memberName, setMemberName] = useState("");
     const pendingLeaveRoomRef = useRef("");
 
     useEffect(() => {
@@ -110,11 +113,54 @@ export default function RightSideBar() {
         chatSocketService.leaveRoom(currentTarget.name);
     };
 
+    const handleAddMember = () => {
+        const name = memberName.trim();
+        if (!name) return;
+        if (roomInfo?.members.some((m) => m.name.toLowerCase() === name.toLowerCase())) {
+            toast.warning("Thành viên này đã có trong nhóm");
+            return;
+        }
+        dispatch(addRoomMember({
+            roomName: currentTarget.name,
+            member: { id: Date.now(), name },
+        }));
+        setMemberName("");
+        setShowAddMember(false);
+        toast.info(`Đã thêm ${name} vào danh sách nhóm (chỉ lưu trên phiên này).`);
+    };
+
     return (<aside
             className="w-80 h-full flex flex-col bg-white text-gray-800 select-none overflow-hidden border-l border-gray-200">
             <div className="h-16 px-4 border-b border-gray-200 flex items-center justify-between shrink-0 bg-white">
                 <h3 className="font-bold text-gray-800 text-base">Thông tin hội thoại</h3>
             </div>
+
+            {isGroup && (
+                <div className="border-b border-gray-100 px-4 py-2">
+                    {showAddMember ? (
+                        <div className="flex items-center gap-1">
+                            <input
+                                autoFocus
+                                value={memberName}
+                                onChange={(event) => setMemberName(event.target.value)}
+                                onKeyDown={(event) => { if (event.key === "Enter") handleAddMember(); }}
+                                placeholder="Tên thành viên..."
+                                className="min-w-0 flex-1 rounded border border-gray-200 px-2 py-1 text-sm outline-none focus:border-indigo-400"
+                            />
+                            <button type="button" onClick={handleAddMember} className="rounded bg-indigo-600 px-2 py-1 text-xs text-white">Thêm</button>
+                            <button type="button" onClick={() => setShowAddMember(false)} className="text-xs text-gray-500">Hủy</button>
+                        </div>
+                    ) : (
+                        <button
+                            type="button"
+                            onClick={() => setShowAddMember(true)}
+                            className="w-full rounded-lg px-2 py-1.5 text-left text-sm text-indigo-600 hover:bg-indigo-50"
+                        >
+                            + Thêm thành viên
+                        </button>
+                    )}
+                </div>
+            )}
 
             {isGroup ? (<GroupChatInfo
                     groupName={currentTarget.name}
