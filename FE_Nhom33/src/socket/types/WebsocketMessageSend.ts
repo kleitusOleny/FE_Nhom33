@@ -33,7 +33,9 @@ export interface WsSendMsgPayloadMap {
     [WebSocketEvent.GET_USER_LIST]: SendMsgGetUserListPayload,
     [WebSocketEvent.OUT_ROOM]: SendMsgOutRoomPayload,
     [WebSocketEvent.CHECK_USER_ONLINE]: SendMsgCheckUserOnlinePayload,
-    [WebSocketEvent.CHECK_USER_EXIST]: SendMsgCheckUserExistPayload
+    [WebSocketEvent.CHECK_USER_EXIST]: SendMsgCheckUserExistPayload,
+    [WebSocketEvent.CHECK_USER_ONLINE_REQUEST]: SendMsgCheckUserOnlinePayload,
+    [WebSocketEvent.CHECK_USER_EXIST_REQUEST]: SendMsgCheckUserExistPayload
 }
 
 export type WsSendMessage<K extends keyof WsSendMsgPayloadMap> = SendMessageDetail<K, WsSendMsgPayloadMap[K]>

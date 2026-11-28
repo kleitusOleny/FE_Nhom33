@@ -4,7 +4,7 @@ import GroupChatInfo from "./rightsidebar/GroupChatInfo.tsx";
 import type {RootState} from "@/store/store";
 
 export default function RightSideBar({isActive = true}: { isActive?: boolean }) {
-    const {currentTarget, roomHistory} = useSelector((state: RootState) => state.chat);
+    const {currentTarget, roomHistory, onlineStatus} = useSelector((state: RootState) => state.chat);
 
     if (!currentTarget) {
         return (<aside
@@ -29,6 +29,6 @@ export default function RightSideBar({isActive = true}: { isActive?: boolean }) 
                     groupName={currentTarget.name}
                     members={groupMembers}
                     isActive={isActive}
-                />) : (<UserChatInfo name={currentTarget.name} isActive={isActive}/>)}
+                />) : (<UserChatInfo name={currentTarget.name} isActive={isActive} isOnline={onlineStatus[currentTarget.name]}/>)}
         </aside>);
 }

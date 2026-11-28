@@ -5,8 +5,8 @@ import { WebsocketInstance } from "@/socket/WebsocketInstance";
 import { WebSocketEvent } from "@/socket/types/WebSoketMessage";
 import { chatSocketService } from "@/services/chatSocketService";
 import {
-  addIncomingMessage, setCurrentTarget, setPeopleHistory, setRoomHistory, setUserList,
-  type ChatMessage, type ChatTarget,
+  addIncomingMessage, setChatError, setCurrentTarget, setPeopleHistory, setRoomHistory, setUserList,
+  setUserExist, setUserOnline, type ChatMessage, type ChatTarget,
 } from "@/store/slice/chatSlice";
 
 import type { AppDispatch, RootState } from "@/store/store";
@@ -19,6 +19,7 @@ export function useChatSocket(enabled: boolean) {
   );
 
   const currentTargetRef = useRef<ChatTarget | null>(currentTarget);
+  const joinedRoomsRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     currentTargetRef.current = currentTarget;
   }, [currentTarget]);
@@ -40,6 +41,19 @@ export function useChatSocket(enabled: boolean) {
       }
     });
 
+    const unsubJoinRoom = ws.subscribe(WebSocketEvent.JOIN_ROOM, (res) => {
+      if (res.status === "success") {
+        const name = (res.data as unknown as { name?: string })?.name;
+        if (name) joinedRoomsRef.current.add(name);
+        const target = currentTargetRef.current;
+        if (target?.type === 1 && (!name || target.name === name)) {
+          chatSocketService.fetchChatHistory(target, 1);
+        }
+      } else {
+        dispatch(setChatError(res.mes));
+      }
+    });
+
     const unsubPeopleHistory = ws.subscribe(
       WebSocketEvent.GET_PEOPLE_CHAT_MES,
       (res) => {
@@ -53,6 +67,8 @@ export function useChatSocket(enabled: boolean) {
           if (targetName) {
             dispatch(setPeopleHistory({ targetName, messages: list }));
           }
+        } else {
+          dispatch(setChatError(res.mes));
         }
       }
     );
@@ -77,9 +93,27 @@ export function useChatSocket(enabled: boolean) {
               messages: raw.chatData ?? raw.chatMess ?? [],
             })
           );
+        } else {
+          dispatch(setChatError(res.mes));
         }
       }
     );
+
+    const unsubOnline = ws.subscribe(WebSocketEvent.CHECK_USER_ONLINE, (res) => {
+      const user = currentTargetRef.current?.name;
+      if (!user) return;
+      if (res.status === "success") {
+        dispatch(setUserOnline({ user, status: res.data.status }));
+      }
+    });
+
+    const unsubExist = ws.subscribe(WebSocketEvent.CHECK_USER_EXIST, (res) => {
+      const user = currentTargetRef.current?.name;
+      if (!user) return;
+      if (res.status === "success") {
+        dispatch(setUserExist({ user, exists: res.data.status }));
+      }
+    });
 
     const unsubSendChat = ws.subscribe(
       WebSocketEvent.SEND_CHAT_TO_PEOPLE,
@@ -116,6 +150,7 @@ export function useChatSocket(enabled: boolean) {
     const unsubReLogin = ws.subscribe(WebSocketEvent.RE_LOGIN, (res) => {
       if (res.status === "success") {
         localStorage.setItem("re_login_code", res.data.RE_LOGIN_CODE);
+        joinedRoomsRef.current.clear();
         chatSocketService.fetchUserList();
       } else {
         localStorage.removeItem("username");
@@ -139,8 +174,11 @@ export function useChatSocket(enabled: boolean) {
 
     return () => {
       unsubUserList();
+      unsubJoinRoom();
       unsubPeopleHistory();
       unsubRoomHistory();
+      unsubOnline();
+      unsubExist();
       unsubSendChat();
       unsubReLogin();
       unsubAuth();
@@ -149,6 +187,14 @@ export function useChatSocket(enabled: boolean) {
 
   useEffect(() => {
     if (!enabled || !currentTarget) return;
+    if (currentTarget.type === 1 && !joinedRoomsRef.current.has(currentTarget.name)) {
+      chatSocketService.joinRoom(currentTarget.name);
+      return;
+    }
     chatSocketService.fetchChatHistory(currentTarget, 1);
+    if (currentTarget.type === 0) {
+      chatSocketService.checkUserOnline(currentTarget.name);
+      chatSocketService.checkUserExist(currentTarget.name);
+    }
   }, [currentTarget, enabled]);
 }
