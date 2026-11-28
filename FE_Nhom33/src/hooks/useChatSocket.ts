@@ -1,12 +1,13 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { WebsocketInstance } from "@/socket/WebsocketInstance";
 import { WebSocketEvent } from "@/socket/types/WebSoketMessage";
 import { chatSocketService } from "@/services/chatSocketService";
+import { logout } from "@/store/slice/authSlice";
 import {
-  addIncomingMessage, setChatError, setCurrentTarget, setPeopleHistory, setRoomHistory, setUserList,
-  setUserExist, setUserOnline, type ChatMessage, type ChatTarget,
+  addIncomingMessage, resetChatState, setCurrentTarget, setPeopleHistory, setRoomHistory, setUserList, setUserOnlineStatus,
+  type ChatMessage, type ChatTarget,
 } from "@/store/slice/chatSlice";
 
 import type { AppDispatch, RootState } from "@/store/store";
@@ -19,10 +20,20 @@ export function useChatSocket(enabled: boolean) {
   );
 
   const currentTargetRef = useRef<ChatTarget | null>(currentTarget);
-  const joinedRoomsRef = useRef<Set<string>>(new Set());
+  const onlineCheckQueueRef = useRef<string[]>([]);
+
   useEffect(() => {
     currentTargetRef.current = currentTarget;
   }, [currentTarget]);
+
+  const enqueueOnlineCheck = useCallback((username: string) => {
+    const queue = onlineCheckQueueRef.current;
+    if (!username || queue.includes(username)) return;
+    queue.push(username);
+    if (queue.length === 1) {
+      chatSocketService.checkUserOnline(username);
+    }
+  }, []);
 
   useEffect(() => {
     if (!enabled) return;
@@ -38,21 +49,25 @@ export function useChatSocket(enabled: boolean) {
           actionTime: item.actionTime,
         }));
         dispatch(setUserList(mapped));
+        mapped
+          .filter((item) => item.type === 0)
+          .forEach((item) => enqueueOnlineCheck(item.name));
       }
     });
 
-    const unsubJoinRoom = ws.subscribe(WebSocketEvent.JOIN_ROOM, (res) => {
-      if (res.status === "success") {
-        const name = (res.data as unknown as { name?: string })?.name;
-        if (name) joinedRoomsRef.current.add(name);
-        const target = currentTargetRef.current;
-        if (target?.type === 1 && (!name || target.name === name)) {
-          chatSocketService.fetchChatHistory(target, 1);
+    const unsubCheckOnline = ws.subscribe(
+      WebSocketEvent.CHECK_USER_ONLINE,
+      (res) => {
+        const username = onlineCheckQueueRef.current.shift();
+        if (res.status === "success" && username) {
+          dispatch(setUserOnlineStatus({ username, status: res.data.status }));
         }
-      } else {
-        dispatch(setChatError(res.mes));
+        const nextUser = onlineCheckQueueRef.current[0];
+        if (nextUser) {
+          chatSocketService.checkUserOnline(nextUser);
+        }
       }
-    });
+    );
 
     const unsubPeopleHistory = ws.subscribe(
       WebSocketEvent.GET_PEOPLE_CHAT_MES,
@@ -85,12 +100,29 @@ export function useChatSocket(enabled: boolean) {
             chatData?: ChatMessage[];
             chatMess?: ChatMessage[];
           };
+          const serverMembers = raw.userList ?? raw.user ?? [];
+          const messages = raw.chatData ?? raw.chatMess ?? [];
+          const memberNames = new Set<string>(
+            serverMembers.map((m) => m.name).filter(Boolean)
+          );
+          if (raw.own) memberNames.add(raw.own);
+          messages.forEach((m) => {
+            if (m.name) memberNames.add(m.name);
+          });
+          const members =
+            serverMembers.length > 0
+              ? serverMembers
+              : Array.from(memberNames).map((name, idx) => ({
+                  id: idx + 1,
+                  name,
+                }));
+
           dispatch(
             setRoomHistory({
               name: raw.name,
               own: raw.own,
-              members: raw.userList ?? raw.user ?? [],
-              messages: raw.chatData ?? raw.chatMess ?? [],
+              members,
+              messages,
             })
           );
         } else {
@@ -160,6 +192,14 @@ export function useChatSocket(enabled: boolean) {
       }
     });
 
+    const unsubLogout = ws.subscribe(WebSocketEvent.LOGOUT, (res) => {
+      if (res.status === "success") {
+        dispatch(logout());
+        dispatch(resetChatState());
+        navigate("/login");
+      }
+    });
+
     const unsubAuth = ws.subscribe("AUTH" as WebSocketEvent, () => {
       const user = localStorage.getItem("username");
       const code = localStorage.getItem("re_login_code");
@@ -174,27 +214,26 @@ export function useChatSocket(enabled: boolean) {
 
     return () => {
       unsubUserList();
-      unsubJoinRoom();
+      unsubCheckOnline();
       unsubPeopleHistory();
       unsubRoomHistory();
       unsubOnline();
       unsubExist();
       unsubSendChat();
       unsubReLogin();
+      unsubLogout();
       unsubAuth();
     };
-  }, [dispatch, enabled, navigate]);
+  }, [dispatch, enabled, enqueueOnlineCheck, navigate]);
+
+  const targetName = currentTarget?.name;
+  const targetType = currentTarget?.type;
 
   useEffect(() => {
-    if (!enabled || !currentTarget) return;
-    if (currentTarget.type === 1 && !joinedRoomsRef.current.has(currentTarget.name)) {
-      chatSocketService.joinRoom(currentTarget.name);
-      return;
+    if (!enabled || !targetName || targetType === undefined) return;
+    chatSocketService.fetchChatHistory({ name: targetName, type: targetType }, 1);
+    if (targetType === 0) {
+      enqueueOnlineCheck(targetName);
     }
-    chatSocketService.fetchChatHistory(currentTarget, 1);
-    if (currentTarget.type === 0) {
-      chatSocketService.checkUserOnline(currentTarget.name);
-      chatSocketService.checkUserExist(currentTarget.name);
-    }
-  }, [currentTarget, enabled]);
+  }, [targetName, targetType, enabled, enqueueOnlineCheck]);
 }

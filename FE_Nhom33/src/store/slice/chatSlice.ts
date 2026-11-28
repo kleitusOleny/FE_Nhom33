@@ -75,35 +75,18 @@ interface ChatState {
   currentTarget: ChatTarget | null;
   peopleHistory: Record<string, ChatMessage[]>;
   roomHistory: Record<string, RoomData>;
+  onlineUsers: Record<string, boolean>;
   loadingUserList: boolean;
   loadingMessages: boolean;
   error: string | null;
-  currentViewAttachment: { state: boolean; index: number };
-  openCreateRoom: boolean;
-  openJoinRoom: boolean;
-  onlineStatus: Record<string, boolean>;
-  userExists: Record<string, boolean>;
 }
-
-type ChatTargetInput = {
-  name: string;
-  type: number;
-  actionTime?: string;
-  memberCount?: number;
-};
-
-type RoomHistoryPayload = Omit<ReceiveMsgGetChatRoomPayload, "userList" | "chatData"> & {
-  userList?: RoomMember[];
-  user?: RoomMember[];
-  chatData?: ChatMessage[];
-  chatMess?: ChatMessage[];
-};
 
 const initialState: ChatState = {
   userList: [],
-  currentTarget: readStoredTarget(),
+  currentTarget: null,
   peopleHistory: {},
   roomHistory: {},
+  onlineUsers: {},
   loadingUserList: false,
   loadingMessages: false,
   error: null,
@@ -130,24 +113,50 @@ const chatSlice = createSlice({
       state.loadingMessages = false;
     },
     setUserList(state, action: PayloadAction<ChatTarget[]>) {
-      const sorted = [...action.payload].sort(
-        (a, b) => toTimestamp(b.actionTime) - toTimestamp(a.actionTime)
-      );
-      state.userList = sorted;
+      state.userList = action.payload;
       state.loadingUserList = false;
       state.error = null;
-      const selected = state.currentTarget;
-      if (selected && !sorted.some((c) => c.name === selected.name && c.type === selected.type)) {
-        state.currentTarget = sorted[0] ?? null;
-        persistTarget(state.currentTarget);
-      } else if (!state.currentTarget && sorted.length > 0) {
-        state.currentTarget = sorted[0];
-        persistTarget(state.currentTarget);
+      if (!state.currentTarget && action.payload.length > 0) {
+        state.currentTarget = action.payload[0];
       }
     },
     setCurrentTarget(state, action: PayloadAction<ChatTarget | null>) {
       state.currentTarget = action.payload;
       persistTarget(action.payload);
+    },
+    openOrAddChatTarget(state, action: PayloadAction<ChatTarget>) {
+      const target = action.payload;
+      const existing = state.userList.find(
+        (c) =>
+          c.type === target.type &&
+          c.name.toLowerCase() === target.name.toLowerCase()
+      );
+      if (existing) {
+        state.currentTarget = existing;
+      } else {
+        state.userList.unshift(target);
+        state.currentTarget = target;
+      }
+    },
+    removeChatTarget(
+      state,
+      action: PayloadAction<{ name: string; type: 0 | 1 }>
+    ) {
+      state.userList = state.userList.filter(
+        (c) =>
+          !(c.type === action.payload.type && c.name === action.payload.name)
+      );
+      if (
+        state.currentTarget?.type === action.payload.type &&
+        state.currentTarget.name === action.payload.name
+      ) {
+        state.currentTarget = state.userList[0] ?? null;
+      }
+      if (action.payload.type === 1) {
+        delete state.roomHistory[action.payload.name];
+      } else {
+        delete state.peopleHistory[action.payload.name];
+      }
     },
     setPeopleHistory(
       state,
@@ -225,64 +234,11 @@ const chatSlice = createSlice({
         });
       }
     },
-    setViewAttachmentIndex(state, action: PayloadAction<{ state: boolean; index: number }>) {
-      state.currentViewAttachment = action.payload;
-    },
-    setOpenCreateRoom(state, action: PayloadAction<boolean>) {
-      state.openCreateRoom = action.payload;
-    },
-    setOpenJoinRoom(state, action: PayloadAction<boolean>) {
-      state.openJoinRoom = action.payload;
-    },
-    setUserOnline(state, action: PayloadAction<{ user: string; status: boolean }>) {
-      state.onlineStatus[action.payload.user] = action.payload.status;
-    },
-    setUserExist(state, action: PayloadAction<{ user: string; exists: boolean }>) {
-      state.userExists[action.payload.user] = action.payload.exists;
-    },
-    addNewUserToSidebar(state, action: PayloadAction<ReceiveMsgGetUserListPayload>) {
-      const newUser = action.payload;
-      const exists = state.userList.some(
-        (user) => user.name.toLowerCase() === newUser.name.toLowerCase()
-      );
-      if (!exists) {
-        state.userList = [
-          {
-            name: newUser.name,
-            type: newUser.type === 1 ? 1 : 0,
-            actionTime: newUser.actionTime,
-          },
-          ...state.userList,
-        ];
-      }
-    },
-    setCurrentChatTarget(state, action: PayloadAction<ChatTargetInput>) {
-      state.currentTarget = {
-        name: action.payload.name,
-        type: action.payload.type === 1 ? 1 : 0,
-        actionTime: action.payload.actionTime,
-        memberCount: action.payload.memberCount,
-      };
-      persistTarget(state.currentTarget);
-    },
-    updateRoomHistory(state, action: PayloadAction<RoomHistoryPayload>) {
-      const payload = action.payload;
-      const members: RoomMember[] = payload.userList ?? payload.user ?? [];
-      const messages: ChatMessage[] = [...(payload.chatData ?? payload.chatMess ?? [])].sort(
-        (a, b) => a.id - b.id
-      );
-      state.roomHistory[payload.name] = {
-        name: payload.name,
-        own: payload.own,
-        members,
-        messages,
-      };
-      const target = state.userList.find(
-        (item) => item.type === 1 && item.name === payload.name
-      );
-      if (target) target.memberCount = members.length;
-      state.loadingMessages = false;
-      state.error = null;
+    setUserOnlineStatus(
+      state,
+      action: PayloadAction<{ username: string; status: boolean }>
+    ) {
+      state.onlineUsers[action.payload.username] = action.payload.status;
     },
     resetChatState() {
       persistTarget(null);
@@ -297,17 +253,12 @@ export const {
   setChatError,
   setUserList,
   setCurrentTarget,
+  openOrAddChatTarget,
+  removeChatTarget,
   setPeopleHistory,
   setRoomHistory,
   addIncomingMessage,
-  setViewAttachmentIndex,
-  setOpenCreateRoom,
-  setOpenJoinRoom,
-  setUserOnline,
-  setUserExist,
-  addNewUserToSidebar,
-  setCurrentChatTarget,
-  updateRoomHistory,
+  setUserOnlineStatus,
   resetChatState,
 } = chatSlice.actions;
 
