@@ -1,5 +1,6 @@
-import { User } from "lucide-react";
+import { Copy, Forward, Pin, Reply, User } from "lucide-react";
 import { AttachmentBubble } from "./AttachmentBubble";
+import { toast } from "@/components/common/Toaster";
 import type { MessageContent, MessagePayloadType } from "@/types/Message";
 import { MARKDOWN_PROSE_CLASS, markdownToHtml } from "@/utils/markdownUtil";
 
@@ -15,6 +16,10 @@ interface MessageProps {
     isOwner: boolean;
     username: string;
     time: string;
+    onReply?: () => void;
+    onForward?: () => void;
+    onPin?: () => void;
+    isPinned?: boolean;
 }
 
 const extractMessageContent = (rawMessage: string): MessageContent => {
@@ -62,14 +67,53 @@ const formatTime = (time: string) => {
     return date.toLocaleTimeString("vi-VN", options);
 };
 
-export function Message({ rawMessage, isOwner, username, time }: MessageProps) {
+const ActionButton = ({
+    label,
+    onClick,
+    children,
+}: {
+    label: string;
+    onClick: () => void;
+    children: React.ReactNode;
+}) => (
+    <button
+        type="button"
+        title={label}
+        aria-label={label}
+        onClick={onClick}
+        className="rounded p-1 text-gray-500 hover:bg-gray-200 hover:text-gray-800 transition-colors"
+    >
+        {children}
+    </button>
+);
+
+export function Message({
+    rawMessage,
+    isOwner,
+    username,
+    time,
+    onReply,
+    onForward,
+    onPin,
+    isPinned,
+}: MessageProps) {
     const contentObj = extractMessageContent(rawMessage);
     if (!contentObj.content && contentObj.attachment.length === 0) return null;
 
     const formattedTime = formatTime(time);
 
+    const handleCopy = async () => {
+        const value = contentObj.content || rawMessage;
+        try {
+            await navigator.clipboard.writeText(value);
+            toast.success("Đã sao chép tin nhắn");
+        } catch {
+            toast.error("Không thể sao chép tin nhắn");
+        }
+    };
+
     return (
-        <div className="w-full">
+        <div className="w-full group">
             <div className={`flex gap-1 ${isOwner ? "justify-end" : "justify-start"}`}>
                 {!isOwner && (
                     <div className="w-10 h-10 my-1 rounded-full border p-2 border-black bg-gray-150 flex justify-center items-center bg-white shrink-0">
@@ -148,6 +192,29 @@ export function Message({ rawMessage, isOwner, username, time }: MessageProps) {
                                 )}
                             </div>
                         )}
+                    </div>
+
+                    <div
+                        className={`mt-0.5 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 ${isOwner ? "justify-end" : "justify-start"}`}
+                    >
+                        {onReply && (
+                            <ActionButton label="Trả lời" onClick={onReply}>
+                                <Reply size={14} />
+                            </ActionButton>
+                        )}
+                        {onForward && (
+                            <ActionButton label="Chuyển tiếp" onClick={onForward}>
+                                <Forward size={14} />
+                            </ActionButton>
+                        )}
+                        {onPin && (
+                            <ActionButton label={isPinned ? "Bỏ ghim" : "Ghim tin nhắn"} onClick={onPin}>
+                                <Pin size={14} className={isPinned ? "text-indigo-600" : ""} fill={isPinned ? "currentColor" : "none"} />
+                            </ActionButton>
+                        )}
+                        <ActionButton label="Sao chép" onClick={() => void handleCopy()}>
+                            <Copy size={14} />
+                        </ActionButton>
                     </div>
                 </div>
             </div>

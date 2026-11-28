@@ -5,6 +5,7 @@ import { WebsocketInstance } from "@/socket/WebsocketInstance";
 import { WebSocketEvent } from "@/socket/types/WebSoketMessage";
 import { chatSocketService } from "@/services/chatSocketService";
 import { logout } from "@/store/slice/authSlice";
+import { toast } from "@/components/common/Toaster";
 import {
   addIncomingMessage, resetChatState, setChatError, setCurrentTarget, setPeopleHistory, setRoomHistory, setUserList, setUserOnlineStatus,
   type ChatMessage, type ChatTarget,
@@ -160,6 +161,9 @@ export function useChatSocket(enabled: boolean) {
                 },
               })
             );
+            if (raw.name && raw.name !== myUsername) {
+              toast.info(`Tin nhắn mới từ ${raw.name}`);
+            }
           }
         } else {
           dispatch(setChatError(res.mes));
@@ -191,6 +195,7 @@ export function useChatSocket(enabled: boolean) {
       const user = localStorage.getItem("username");
       const code = localStorage.getItem("re_login_code");
       if (user && code) {
+        toast.reconnect("Đang kết nối lại máy chủ chat...");
         chatSocketService.reLogin(user, code);
       } else {
         navigate("/login");
