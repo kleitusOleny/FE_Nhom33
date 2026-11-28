@@ -1,3 +1,4 @@
+import axios from "axios"
 import { storageApi, type CloudinaryResourceType } from "@/api/storage"
 import { UploadLimit } from "@/constants/UploadLimit"
 import { convertImageToWebp } from "@/utils/storageUtil"
@@ -50,6 +51,19 @@ const sanitizeFileName = (originalName: string) => {
 }
 
 const formatLimit = (bytes: number) => `${Math.round(bytes / Math.pow(1024, 2))}MB`
+
+const getUploadErrorMessage = (error: unknown): string => {
+    if (axios.isAxiosError(error)) {
+        if (!error.response) {
+            return "Không kết nối được API upload. Kiểm tra VITE_SERVER_URL và CORS của backend."
+        }
+        if (error.response.status >= 500) {
+            return "API upload đang lỗi, vui lòng thử lại sau."
+        }
+        return `API upload từ chối yêu cầu (${error.response.status}).`
+    }
+    return "Upload thất bại, vui lòng thử lại."
+}
 
 const isAuthenticated = () => {
     const auth = store.getState().auth
@@ -185,7 +199,7 @@ export async function uploadAttachment(
         }
     } catch (error) {
         console.error("Upload error:", error)
-        return { result: false, message: "Upload thất bại", url: "" }
+        return { result: false, message: getUploadErrorMessage(error), url: "" }
     }
 }
 
@@ -310,7 +324,7 @@ export async function uploadMultipleAttachments(
         }
     } catch (error) {
         console.error("Upload error:", error)
-        return { result: false, message: "Lỗi ngoại lệ.", attachments: [], errors }
+        return { result: false, message: getUploadErrorMessage(error), attachments: [], errors }
     }
 }
 

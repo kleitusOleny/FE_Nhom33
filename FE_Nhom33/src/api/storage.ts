@@ -1,6 +1,6 @@
 import axios from 'axios'
 
-const SERVER_URL = `${import.meta.env.VITE_SERVER_URL}`
+const SERVER_URL = `${import.meta.env.VITE_SERVER_URL ?? ""}`.replace(/\/+$/, "")
 const CLOUDINARY_URL = `${import.meta.env.VITE_CLOUDINARY_URL ?? ""}`
 const ENV_CLOUD_NAME = `${import.meta.env.VITE_CLOUD_NAME ?? ""}`
 
@@ -20,7 +20,7 @@ const getCloudNameFromUrl = () => {
 
 export const storageApi = {
     getUploadUrl: async (folder: string, fileName: string, contentType: string) => {
-        return await axios.get(`${SERVER_URL}/get-upload-url?folder=${folder}&fileName=${fileName}&contentType=${contentType}`).then(response => {
+        return await axios.get(`${SERVER_URL}/get-upload-url?folder=${folder}&fileName=${fileName}&contentType=${contentType}`, { timeout: 15000 }).then(response => {
             try {
                 const data = typeof response.data === "string" ? JSON.parse(response.data) : response.data;
                 return data as {
@@ -51,7 +51,8 @@ export const storageApi = {
                     searchParams.append("fileName", name);
                 });
                 return searchParams.toString();
-            }
+            },
+            timeout: 15000,
         }).then(response => {
             try {
                 const data = typeof response.data === 'string' ? JSON.parse(response.data) : response.data;
