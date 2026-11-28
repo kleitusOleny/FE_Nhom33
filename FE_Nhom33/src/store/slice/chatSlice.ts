@@ -1,7 +1,7 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type {
-    ReceiveMsgGetChatRoomPayload,
-    ReceiveMsgGetUserListPayload,
+  ReceiveMsgGetChatRoomPayload,
+  ReceiveMsgGetUserListPayload,
 } from "@/socket/types/WebsocketReceivePayload";
 
 export interface ChatTarget {
@@ -67,7 +67,9 @@ const persistTarget = (target: ChatTarget | null) => {
   try {
     if (target) localStorage.setItem("current_chat_target", JSON.stringify(target));
     else localStorage.removeItem("current_chat_target");
-  } catch { }
+  } catch {
+    // localStorage có thể không khả dụng (private mode)
+  }
 };
 
 interface ChatState {
@@ -76,25 +78,36 @@ interface ChatState {
   peopleHistory: Record<string, ChatMessage[]>;
   roomHistory: Record<string, RoomData>;
   onlineUsers: Record<string, boolean>;
+  currentViewAttachment: { state: boolean; index: number };
+  openCreateRoom: boolean;
+  openJoinRoom: boolean;
   loadingUserList: boolean;
   loadingMessages: boolean;
   error: string | null;
 }
 
+type RoomHistoryPayload = Omit<
+  ReceiveMsgGetChatRoomPayload,
+  "userList" | "chatData"
+> & {
+  userList?: RoomMember[];
+  user?: RoomMember[];
+  chatData?: ChatMessage[];
+  chatMess?: ChatMessage[];
+};
+
 const initialState: ChatState = {
   userList: [],
-  currentTarget: null,
+  currentTarget: readStoredTarget(),
   peopleHistory: {},
   roomHistory: {},
   onlineUsers: {},
-  loadingUserList: false,
-  loadingMessages: false,
-  error: null,
   currentViewAttachment: { state: false, index: -1 },
   openCreateRoom: false,
   openJoinRoom: false,
-  onlineStatus: {},
-  userExists: {},
+  loadingUserList: false,
+  loadingMessages: false,
+  error: null,
 };
 
 const chatSlice = createSlice({
@@ -113,11 +126,15 @@ const chatSlice = createSlice({
       state.loadingMessages = false;
     },
     setUserList(state, action: PayloadAction<ChatTarget[]>) {
-      state.userList = action.payload;
+      const sorted = [...action.payload].sort(
+        (a, b) => toTimestamp(b.actionTime) - toTimestamp(a.actionTime)
+      );
+      state.userList = sorted;
       state.loadingUserList = false;
       state.error = null;
-      if (!state.currentTarget && action.payload.length > 0) {
-        state.currentTarget = action.payload[0];
+      if (!state.currentTarget && sorted.length > 0) {
+        state.currentTarget = sorted[0];
+        persistTarget(state.currentTarget);
       }
     },
     setCurrentTarget(state, action: PayloadAction<ChatTarget | null>) {
@@ -137,6 +154,7 @@ const chatSlice = createSlice({
         state.userList.unshift(target);
         state.currentTarget = target;
       }
+      persistTarget(state.currentTarget);
     },
     removeChatTarget(
       state,
@@ -151,6 +169,7 @@ const chatSlice = createSlice({
         state.currentTarget.name === action.payload.name
       ) {
         state.currentTarget = state.userList[0] ?? null;
+        persistTarget(state.currentTarget);
       }
       if (action.payload.type === 1) {
         delete state.roomHistory[action.payload.name];
@@ -240,9 +259,76 @@ const chatSlice = createSlice({
     ) {
       state.onlineUsers[action.payload.username] = action.payload.status;
     },
+    setViewAttachmentIndex(
+      state,
+      action: PayloadAction<{ state: boolean; index: number }>
+    ) {
+      state.currentViewAttachment = action.payload;
+    },
+    setOpenCreateRoom(state, action: PayloadAction<boolean>) {
+      state.openCreateRoom = action.payload;
+    },
+    setOpenJoinRoom(state, action: PayloadAction<boolean>) {
+      state.openJoinRoom = action.payload;
+    },
+    addNewUserToSidebar(
+      state,
+      action: PayloadAction<ReceiveMsgGetUserListPayload>
+    ) {
+      const newUser = action.payload;
+      const exists = state.userList.some(
+        (user) => user.name.toLowerCase() === newUser.name.toLowerCase()
+      );
+      if (!exists) {
+        state.userList = [
+          {
+            name: newUser.name,
+            type: newUser.type === 1 ? 1 : 0,
+            actionTime: newUser.actionTime,
+          },
+          ...state.userList,
+        ];
+      }
+    },
+    setCurrentChatTarget(
+      state,
+      action: PayloadAction<{
+        name: string;
+        type: number;
+        actionTime?: string;
+        memberCount?: number;
+      }>
+    ) {
+      state.currentTarget = {
+        name: action.payload.name,
+        type: action.payload.type === 1 ? 1 : 0,
+        actionTime: action.payload.actionTime,
+        memberCount: action.payload.memberCount,
+      };
+      persistTarget(state.currentTarget);
+    },
+    updateRoomHistory(state, action: PayloadAction<RoomHistoryPayload>) {
+      const payload = action.payload;
+      const members: RoomMember[] = payload.userList ?? payload.user ?? [];
+      const messages: ChatMessage[] = [
+        ...(payload.chatData ?? payload.chatMess ?? []),
+      ].sort((a, b) => a.id - b.id);
+      state.roomHistory[payload.name] = {
+        name: payload.name,
+        own: payload.own,
+        members,
+        messages,
+      };
+      const target = state.userList.find(
+        (item) => item.type === 1 && item.name === payload.name
+      );
+      if (target) target.memberCount = members.length;
+      state.loadingMessages = false;
+      state.error = null;
+    },
     resetChatState() {
       persistTarget(null);
-      return initialState;
+      return { ...initialState, currentTarget: null };
     },
   },
 });
@@ -259,6 +345,12 @@ export const {
   setRoomHistory,
   addIncomingMessage,
   setUserOnlineStatus,
+  setViewAttachmentIndex,
+  setOpenCreateRoom,
+  setOpenJoinRoom,
+  addNewUserToSidebar,
+  setCurrentChatTarget,
+  updateRoomHistory,
   resetChatState,
 } = chatSlice.actions;
 

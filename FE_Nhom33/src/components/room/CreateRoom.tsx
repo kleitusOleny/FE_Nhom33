@@ -44,7 +44,7 @@ export function CreateRoom() {
             }
         })
         return () => unsubscribe()
-    }, []);
+    }, [dispatch, wsInstance]);
 
     return (
         <div className="fixed content-center inset-0 bg-neutral-700/50" onClick={() => dispatch(setOpenCreateRoom(false))}>

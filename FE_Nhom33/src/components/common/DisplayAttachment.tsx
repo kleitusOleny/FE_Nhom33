@@ -86,6 +86,7 @@ export function DisplayAttachment(props: DisplayProps) {
                         <div className=" flex flex-col gap-4">
                             {props.listAttachments.map((attachment, index) => (
                                 <img
+                                    key={attachment}
                                     className={`w-28 h-28 object-cover cursor-pointer hover:opacity-60 transition-opacity ${index !== viewAttachment.index ? "opacity-40" : ""}`}
                                     src={getThumbnail(attachment)}
                                     alt={`attachment-${index}`}
@@ -112,6 +113,7 @@ export function DisplayAttachment(props: DisplayProps) {
                         <div className=" flex gap-4">
                             {props.listAttachments.map((attachment, index) => (
                                 <img
+                                    key={attachment}
                                     className={`w-20 h-20 object-cover cursor-pointer hover:opacity-60 transition-opacity ${index !== viewAttachment.index ? "opacity-40" : ""}`}
                                     src={getThumbnail(attachment)}
                                     alt={`attachment-${index}`}

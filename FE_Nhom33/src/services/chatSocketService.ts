@@ -48,18 +48,6 @@ export const chatSocketService = {
     WebsocketInstance.getInstance().send(WebSocketEvent.RE_LOGIN, { user, code });
   },
 
-  checkUserOnline(user: string) {
-    const ws = WebsocketInstance.getInstance();
-    ws.send(WebSocketEvent.CHECK_USER_ONLINE_REQUEST, { user });
-    ws.send(WebSocketEvent.CHECK_USER_ONLINE, { user });
-  },
-
-  checkUserExist(user: string) {
-    const ws = WebsocketInstance.getInstance();
-    ws.send(WebSocketEvent.CHECK_USER_EXIST_REQUEST, { user });
-    ws.send(WebSocketEvent.CHECK_USER_EXIST, { user });
-  },
-
   logout() {
     WebsocketInstance.getInstance().send(WebSocketEvent.LOGOUT, {});
   },

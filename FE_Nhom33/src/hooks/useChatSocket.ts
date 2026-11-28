@@ -6,7 +6,7 @@ import { WebSocketEvent } from "@/socket/types/WebSoketMessage";
 import { chatSocketService } from "@/services/chatSocketService";
 import { logout } from "@/store/slice/authSlice";
 import {
-  addIncomingMessage, resetChatState, setCurrentTarget, setPeopleHistory, setRoomHistory, setUserList, setUserOnlineStatus,
+  addIncomingMessage, resetChatState, setChatError, setCurrentTarget, setPeopleHistory, setRoomHistory, setUserList, setUserOnlineStatus,
   type ChatMessage, type ChatTarget,
 } from "@/store/slice/chatSlice";
 
@@ -52,6 +52,8 @@ export function useChatSocket(enabled: boolean) {
         mapped
           .filter((item) => item.type === 0)
           .forEach((item) => enqueueOnlineCheck(item.name));
+      } else {
+        dispatch(setChatError(res.mes));
       }
     });
 
@@ -131,22 +133,6 @@ export function useChatSocket(enabled: boolean) {
       }
     );
 
-    const unsubOnline = ws.subscribe(WebSocketEvent.CHECK_USER_ONLINE, (res) => {
-      const user = currentTargetRef.current?.name;
-      if (!user) return;
-      if (res.status === "success") {
-        dispatch(setUserOnline({ user, status: res.data.status }));
-      }
-    });
-
-    const unsubExist = ws.subscribe(WebSocketEvent.CHECK_USER_EXIST, (res) => {
-      const user = currentTargetRef.current?.name;
-      if (!user) return;
-      if (res.status === "success") {
-        dispatch(setUserExist({ user, exists: res.data.status }));
-      }
-    });
-
     const unsubSendChat = ws.subscribe(
       WebSocketEvent.SEND_CHAT_TO_PEOPLE,
       (res) => {
@@ -175,6 +161,8 @@ export function useChatSocket(enabled: boolean) {
               })
             );
           }
+        } else {
+          dispatch(setChatError(res.mes));
         }
       }
     );
@@ -182,7 +170,6 @@ export function useChatSocket(enabled: boolean) {
     const unsubReLogin = ws.subscribe(WebSocketEvent.RE_LOGIN, (res) => {
       if (res.status === "success") {
         localStorage.setItem("re_login_code", res.data.RE_LOGIN_CODE);
-        joinedRoomsRef.current.clear();
         chatSocketService.fetchUserList();
       } else {
         localStorage.removeItem("username");
@@ -217,8 +204,6 @@ export function useChatSocket(enabled: boolean) {
       unsubCheckOnline();
       unsubPeopleHistory();
       unsubRoomHistory();
-      unsubOnline();
-      unsubExist();
       unsubSendChat();
       unsubReLogin();
       unsubLogout();

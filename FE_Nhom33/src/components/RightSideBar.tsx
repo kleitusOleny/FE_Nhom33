@@ -98,8 +98,6 @@ export default function RightSideBar() {
             </aside>);
     }
 
-      const isGroup = currentTarget.type === 1;
-    const roomInfo = isGroup ? roomHistory[currentTarget.name] : undefined;
     const groupMembers = roomInfo?.members.map((m) => ({
         name: m.name, role: roomInfo.own === m.name ? "Trưởng nhóm" : "Thành viên", isLeader: roomInfo.own === m.name,
     })) ?? [];

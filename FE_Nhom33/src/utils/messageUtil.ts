@@ -5,7 +5,7 @@ export function formatSendTime(time: string) {
     try {
         return new Date(time).toISOString()
     }
-    catch (_) {
+    catch {
         return ""
     }
 }

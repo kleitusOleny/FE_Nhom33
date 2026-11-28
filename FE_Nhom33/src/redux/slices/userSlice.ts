@@ -11,7 +11,7 @@ const getCurrentUser = (): User | null => {
         const savedUser = localStorage.getItem("user")
         return savedUser ? JSON.parse(savedUser) : null
     }
-    catch(_) {
+    catch {
         return null
     }
 }
