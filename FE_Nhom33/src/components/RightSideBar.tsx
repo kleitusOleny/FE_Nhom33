@@ -8,7 +8,7 @@ import {WebSocketEvent} from "@/socket/types/WebSoketMessage";
 import {chatSocketService} from "@/services/chatSocketService";
 import {getAttachmentKind, getFileNameFromUrl} from "@/services/storageService";
 import {addRoomMember, removeChatTarget, type ChatMessage} from "@/store/slice/chatSlice";
-import { toast } from "@/components/common/Toaster";
+import { toast } from "@/utils/toast";
 import type {AppDispatch, RootState} from "@/store/store";
 import {DateUtil} from "@/utils/DateUtil";
 

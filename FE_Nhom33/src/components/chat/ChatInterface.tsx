@@ -19,7 +19,7 @@ import { ChatToolBar } from "./ChatToolBar";
 import StickerPicker from "./StickerPicker";
 import EmojiCustomPicker from "./EmojiCustomPicker";
 import { useUpload } from "@/hooks/useUpload";
-import { toast } from "@/components/common/Toaster";
+import { toast } from "@/utils/toast";
 import { validateAttachment } from "@/services/storageService";
 import type { AttachmentValue } from "@/types/Message";
 import {

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Globe, Moon, Sun, Bell } from "lucide-react";
-import { toast } from "@/components/common/Toaster";
+import { toast } from "@/utils/toast";
 
 type Theme = "light" | "dark";
 

@@ -1,6 +1,6 @@
 import { Copy, Forward, Pin, Reply, User } from "lucide-react";
 import { AttachmentBubble } from "./AttachmentBubble";
-import { toast } from "@/components/common/Toaster";
+import { toast } from "@/utils/toast";
 import type { MessageContent, MessagePayloadType } from "@/types/Message";
 import { MARKDOWN_PROSE_CLASS, markdownToHtml } from "@/utils/markdownUtil";
 

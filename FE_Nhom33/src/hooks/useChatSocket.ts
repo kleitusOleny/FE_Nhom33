@@ -5,7 +5,7 @@ import { WebsocketInstance } from "@/socket/WebsocketInstance";
 import { WebSocketEvent } from "@/socket/types/WebSoketMessage";
 import { chatSocketService } from "@/services/chatSocketService";
 import { logout } from "@/store/slice/authSlice";
-import { toast } from "@/components/common/Toaster";
+import { toast } from "@/utils/toast";
 import {
   addIncomingMessage, resetChatState, setChatError, setCurrentTarget, setPeopleHistory, setRoomHistory, setUserList, setUserOnlineStatus,
   type ChatMessage, type ChatTarget,

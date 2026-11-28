@@ -8,7 +8,7 @@ import { ChatSideBar } from "./ChatSideBar";
 import { RoomMenuBar } from "./RoomMenuBar";
 import type { LayoutOutletContext } from "@/route/Layout";
 import { chatSocketService } from "@/services/chatSocketService";
-import { toast } from "@/components/common/Toaster";
+import { toast } from "@/utils/toast";
 import { addIncomingMessage } from "@/store/slice/chatSlice";
 import type { AppDispatch, RootState } from "@/store/store";
 import type { AttachmentValue } from "@/types/Message";
@@ -23,6 +23,8 @@ interface ChatTarget {
 interface ChatMessage {
     id: number;
     name: string;
+    to?: string;
+    type?: number;
     mes: string;
     createAt: string;
 }
@@ -37,6 +39,20 @@ const makePayload = (
     content: string,
     attachment: AttachmentValue[] = []
 ) => JSON.stringify({ type, content, attachment });
+
+const createEchoMessage = (
+    to: string,
+    sender: string,
+    type: 0 | 1,
+    payload: string
+): ChatMessage => ({
+    id: Date.now(),
+    name: sender,
+    to,
+    type,
+    mes: payload,
+    createAt: new Date().toISOString(),
+});
 
 const svgImage = (label: string, color: string) =>
     `data:image/svg+xml;utf8,${encodeURIComponent(
@@ -376,14 +392,7 @@ export function ChatBoxComponent() {
             addIncomingMessage({
                 targetName: target.name,
                 type: target.type,
-                message: {
-                    id: Date.now(),
-                    name: currentUsername,
-                    to: target.name,
-                    type: target.type,
-                    mes: forwardPayload,
-                    createAt: new Date().toISOString(),
-                },
+                message: createEchoMessage(target.name, currentUsername, target.type, forwardPayload),
             })
         );
         toast.success(`Đã chuyển tiếp tới ${target.name}`);
