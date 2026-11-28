@@ -30,7 +30,6 @@ const extractMessageContent = (rawMessage: string): MessageContent => {
             }
         }
     } catch {
-        /* Nội dung không phải JSON, hiển thị dạng text */
     }
 
     return { type: "chat", content: String(rawMessage), attachment: [] };

@@ -1,19 +1,7 @@
 import { useState } from "react";
 import { BsPeople, BsChevronDown, BsChevronUp } from "react-icons/bs";
 import { MediaSection, FilesSection, PrivacySection} from "./SharedSections.tsx";
-// import {QuickActions, MediaSection, FilesSection, PrivacySection} from "./SharedSections.tsx";
-// interface Member {
-//     name: string;
-//     role: string;
-//     isLeader?: boolean;
-// }
 
-// interface GroupChatInfoProps {
-//     groupName?: string;
-//     members?: Member[];
-//     isActive?: boolean;
-//     onAddMember?: () => void;
-// }
 
 export default function GroupChatInfo({groupName = "Nhóm Đồ Án 33", members = [
                                               { name: "Bạn (Trưởng nhóm)", role: "Trưởng nhóm", isLeader: true },
@@ -38,7 +26,6 @@ export default function GroupChatInfo({groupName = "Nhóm Đồ Án 33", members
                         {isActive ? "Đang hoạt động" : "Không hoạt động"}
                     </span>
                 </div>
-                {/*<QuickActions isGroup={true} onAddMember={onAddMember} />*/}
             </div>
 
             <div className="p-4 border-b border-gray-100">

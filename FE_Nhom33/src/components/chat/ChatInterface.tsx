@@ -193,7 +193,6 @@ export function ChatInterface({
 
     return (
         <div className="py-0 flex flex-col h-full">
-            {/* Header */}
             <div className="flex justify-between items-center p-1 px-3 border border-gray-200 h-16">
                 <div className="flex gap-3 items-center">
                     <Menu
@@ -220,7 +219,6 @@ export function ChatInterface({
                 </div>
             </div>
 
-            {/* Messages */}
             <div className="flex-1 overflow-y-auto overflow-x-hidden flex flex-col gap-1 w-full bg-gray-300/50 p-2">
                 <div className="mt-auto" />
 
@@ -240,7 +238,6 @@ export function ChatInterface({
                 <div ref={messagesEndRef} />
             </div>
 
-            {/* Composer */}
             <div className="mb-16 lg:mb-0">
                 <ChatToolBar inputRef={textareaRef} onInsert={handleInput} />
                 <div className="flex flex-col p-1 pt-0">

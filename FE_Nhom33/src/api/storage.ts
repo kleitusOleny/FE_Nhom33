@@ -61,9 +61,6 @@ export const storageApi = {
                         signature: string;
                         api_key: string;
                         cloud_name: string;
-                        // timestamp: number;
-                        // public_id: string;
-                        // folder: string;
                         [key: string]: any;
                     }>
                 }
@@ -79,8 +76,6 @@ export const storageApi = {
         resourceType: CloudinaryResourceType,
         onProgress?: (percent: number) => void
     ): Promise<CloudinaryUploadResult> => {
-        // Ưu tiên cloud_name do backend trả về trong signature, sau đó tới env,
-        // cuối cùng là tách từ VITE_CLOUDINARY_URL.
         const cloudName = String(
             formData.get("cloud_name") || ENV_CLOUD_NAME || getCloudNameFromUrl()
         )

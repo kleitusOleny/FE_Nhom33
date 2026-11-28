@@ -68,7 +68,6 @@ export function QuickActions({
   );
 }
 
-// 2. Khối Ảnh & Video đã gửi dùng chung
 export function MediaSection() {
   const [isOpen, setIsOpen] = useState(true);
 
@@ -102,7 +101,6 @@ export function MediaSection() {
   );
 }
 
-// 3. Khối Tài liệu & File chia sẻ dùng chung
 export function FilesSection() {
   const [isOpen, setIsOpen] = useState(false);
 
@@ -149,7 +147,6 @@ export function FilesSection() {
   );
 }
 
-// 4. Khối Tùy chọn & Bảo mật dùng chung
 export function PrivacySection({ isGroup = false }: { isGroup?: boolean }) {
   const [isOpen, setIsOpen] = useState(false);
 

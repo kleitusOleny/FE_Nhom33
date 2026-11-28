@@ -1,7 +1,6 @@
 import { MessageCircleMore } from "lucide-react";
 
 export function ChatSideBar({ onOpenMenu }: { onOpenMenu: () => void }) {
-    // Only one feature: Tin nhắn
     const listFeature = [
         {
             name: "Tin nhắn",
