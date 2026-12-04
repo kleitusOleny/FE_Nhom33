@@ -5,6 +5,7 @@ import { MARKDOWN_PROSE_CLASS, markdownToHtml } from "@/utils/markdownUtil";
 
 const renderMarkdown = (text: string) => (
     <div
+        style={{ fontSize: "var(--chat-font-size, 15px)" }}
         className={MARKDOWN_PROSE_CLASS}
         dangerouslySetInnerHTML={{ __html: markdownToHtml(text) }}
     />
