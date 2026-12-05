@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Palette, User, X } from "lucide-react";
 import AccountSettings from "./AccountSettings";
 import FontSizeSettings from "./FontSizeSettings";
+import ThemeSettings from "../leftsidebar/ThemeSettings";
 
 interface SettingsModalProps {
   open: boolean;
@@ -62,6 +63,7 @@ export default function SettingsModal({ open, onClose }: SettingsModalProps) {
           <div className="flex-1 p-5">
             {activeTab === "account" ? (<AccountSettings />) : (
               <div className="space-y-6">
+                <ThemeSettings />
                 <FontSizeSettings />
               </div>
             )}
