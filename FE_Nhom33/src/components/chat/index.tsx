@@ -356,7 +356,7 @@ export function ChatBoxComponent() {
                 targetName: currentTarget.name,
                 type: targetType,
                 message: {
-                    id: Date.now(),
+                    id: -Date.now(),
                     name: currentUsername,
                     to: currentTarget.name,
                     type: targetType,

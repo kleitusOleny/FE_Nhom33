@@ -1,4 +1,10 @@
-export type MessagePayloadType = "chat" | "sticker" | "attachment";
+export type MessagePayloadType = "chat" | "sticker" | "attachment" | "profile";
+
+export interface UserProfile {
+    avatar?: string;
+    displayName?: string;
+    bio?: string;
+}
 
 export type AttachmentKind = "image" | "video" | "file";
 
@@ -13,4 +19,6 @@ export interface MessageContent {
     type: MessagePayloadType;
     content: string;
     attachment: AttachmentValue[];
+    profile?: UserProfile;
+    senderProfile?: UserProfile;
 }

@@ -135,6 +135,7 @@ export function useChatSocket(enabled: boolean) {
             to?: string;
             type?: number;
           };
+          if (raw.name === myUsername) return;
           const msgType: 0 | 1 = raw.type === 1 ? 1 : 0;
           const targetName =
             msgType === 1

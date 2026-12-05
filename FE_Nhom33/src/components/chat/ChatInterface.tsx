@@ -1,11 +1,17 @@
 import { useEffect, useRef, useState } from "react";
-import type { ChangeEvent, KeyboardEvent } from "react";
+import type { ChangeEvent, ClipboardEvent, KeyboardEvent } from "react";
+import { useDispatch, useSelector } from "react-redux";
+import { togglePinMessage, unpinMessage } from "@/store/slice/chatSlice";
+import type { AppDispatch, RootState } from "@/store/store";
 import {
+    ChevronDown,
+    ChevronUp,
     FileText,
     Image,
     Loader2,
     Menu,
     PanelRight,
+    Pin,
     SendHorizonal,
     Smile,
     Sticker,
@@ -18,11 +24,11 @@ import StickerPicker from "./StickerPicker";
 import EmojiCustomPicker from "./EmojiCustomPicker";
 import { useUpload } from "@/hooks/useUpload";
 import { validateAttachment } from "@/services/storageService";
-import type { AttachmentValue } from "@/types/Message";
+import type { AttachmentValue, UserProfile } from "@/types/Message";
 import {
-    hasMarkdownSyntax,
+    formatMessagePreview,
+    htmlToMarkdown,
     MARKDOWN_PROSE_CLASS,
-    markdownToHtml,
 } from "@/utils/markdownUtil";
 
 interface ChatTarget {
@@ -56,8 +62,17 @@ interface ChatInterfaceProps {
 const makePayload = (
     type: "chat" | "sticker" | "attachment",
     content: string,
-    attachment: AttachmentValue[] = []
-) => JSON.stringify({ type, content, attachment });
+    attachment: AttachmentValue[] = [],
+    senderProfile?: UserProfile
+) =>
+    JSON.stringify({
+        type,
+        content,
+        attachment,
+        ...(senderProfile && (senderProfile.avatar || senderProfile.displayName)
+            ? { senderProfile }
+            : {}),
+    });
 
 export function ChatInterface({
     currentTarget,
@@ -68,58 +83,90 @@ export function ChatInterface({
     onCloseTab,
     onOpenMenu,
 }: ChatInterfaceProps) {
-    const textareaRef = useRef<HTMLTextAreaElement>(null);
+    const editorRef = useRef<HTMLDivElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const messagesEndRef = useRef<HTMLDivElement>(null);
+    const sendingRef = useRef(false);
 
     const [hasContent, setHasContent] = useState(false);
-    const [inputText, setInputText] = useState("");
     const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
     const [openStickerPicker, setOpenStickerPicker] = useState(false);
     const [openEmojiPicker, setOpenEmojiPicker] = useState(false);
     const [uploadError, setUploadError] = useState("");
+    const [showAllPinned, setShowAllPinned] = useState(false);
+    const [highlightedMsgId, setHighlightedMsgId] = useState<number | null>(null);
     const { progress, isUploading, startMultipleUpload } = useUpload();
+    const dispatch = useDispatch<AppDispatch>();
+    const profiles = useSelector((state: RootState) => state.chat.profiles);
+    const pinnedMap = useSelector((state: RootState) => state.chat.pinnedMessages);
+    const myProfile = currentUsername ? profiles[currentUsername] : undefined;
+    const convKey = currentTarget ? `${currentTarget.type}-${currentTarget.name}` : "";
+    const pinnedList = convKey ? (pinnedMap[convKey] ?? []) : [];
+
+    const scrollToMessage = (messageId: number) => {
+        const el = document.getElementById(`msg-${messageId}`);
+        if (!el) return;
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        setHighlightedMsgId(messageId);
+        setTimeout(() => {
+            setHighlightedMsgId((cur) => (cur === messageId ? null : cur));
+        }, 1500);
+    };
 
     useEffect(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }, [messages]);
 
-    const resizeTextarea = () => {
-        if (!textareaRef.current) return;
-        textareaRef.current.style.height = "auto";
-        textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 150)}px`;
-    };
-
     const handleInput = () => {
-        const val = textareaRef.current?.value ?? "";
-        setInputText(val);
-        setHasContent(Boolean(val.trim()));
-        resizeTextarea();
+        const el = editorRef.current;
+        if (!el) return;
+        const text = el.innerText.replace(/\u200B/g, "").trim();
+        if (!text && !el.querySelector("ul, ol, blockquote, h1, h2, h3, h4, h5, h6")) {
+            el.innerHTML = "";
+        }
+        setHasContent(Boolean(text));
     };
 
     const insertText = (text: string) => {
-        const textarea = textareaRef.current;
-        if (!textarea) return;
+        const editor = editorRef.current;
+        if (!editor) return;
 
-        const start = textarea.selectionStart ?? textarea.value.length;
-        const end = textarea.selectionEnd ?? start;
-        textarea.value =
-            textarea.value.slice(0, start) + text + textarea.value.slice(end);
-        textarea.focus();
-        textarea.setSelectionRange(start + text.length, start + text.length);
-        setInputText(textarea.value);
-        setHasContent(Boolean(textarea.value.trim()));
-        resizeTextarea();
+        editor.focus();
+        const sel = window.getSelection();
+        if (sel && (!sel.anchorNode || !editor.contains(sel.anchorNode))) {
+            const range = document.createRange();
+            range.selectNodeContents(editor);
+            range.collapse(false);
+            sel.removeAllRanges();
+            sel.addRange(range);
+        }
+        document.execCommand("insertText", false, text);
+        handleInput();
     };
 
-    const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
         if (event.nativeEvent.isComposing || event.key !== "Enter") return;
 
         event.preventDefault();
         if (event.altKey) {
-            insertText("\n");
+            const sel = window.getSelection();
+            const anchor = sel?.anchorNode;
+            const inList = anchor
+                ? Boolean((anchor.nodeType === Node.ELEMENT_NODE ? anchor as HTMLElement : anchor.parentElement)?.closest("li"))
+                : false;
+            document.execCommand(inList ? "insertParagraph" : "insertLineBreak");
+            handleInput();
         } else {
             void handleSend();
+        }
+    };
+
+    const handlePaste = (event: ClipboardEvent<HTMLDivElement>) => {
+        event.preventDefault();
+        const plainText = event.clipboardData.getData("text/plain");
+        if (plainText) {
+            document.execCommand("insertText", false, plainText);
+            handleInput();
         }
     };
 
@@ -155,43 +202,46 @@ export function ChatInterface({
     };
 
     const handleSend = async () => {
-        if (isUploading) return;
+        if (isUploading || sendingRef.current) return;
 
-        const text = textareaRef.current?.value.trim() ?? "";
+        const text = htmlToMarkdown(editorRef.current?.innerHTML ?? "");
         if (!text && pendingFiles.length === 0) return;
 
-        setUploadError("");
-        let attachments: AttachmentValue[] = [];
+        sendingRef.current = true;
+        try {
+            setUploadError("");
+            let attachments: AttachmentValue[] = [];
 
-        if (pendingFiles.length > 0) {
-            const result = await startMultipleUpload(
-                "chat",
-                pendingFiles.map((item) => item.file)
-            );
+            if (pendingFiles.length > 0) {
+                const result = await startMultipleUpload(
+                    "chat",
+                    pendingFiles.map((item) => item.file)
+                );
 
-            if (!result.result) {
-                setUploadError(result.message);
-                return;
+                if (!result.result) {
+                    setUploadError(result.message);
+                    return;
+                }
+
+                attachments = result.attachments;
+                if (result.errors.length > 0) {
+                    setUploadError(result.message);
+                }
+
+                pendingFiles.forEach((item) => URL.revokeObjectURL(item.url));
             }
 
-            attachments = result.attachments;
-            if (result.errors.length > 0) {
-                setUploadError(result.message);
-            }
+            const type = attachments.length > 0 ? "attachment" : "chat";
+            onSend(makePayload(type, text, attachments, myProfile));
 
-            pendingFiles.forEach((item) => URL.revokeObjectURL(item.url));
+            if (editorRef.current) editorRef.current.innerHTML = "";
+            setHasContent(false);
+            setPendingFiles([]);
+            setOpenStickerPicker(false);
+            setOpenEmojiPicker(false);
+        } finally {
+            sendingRef.current = false;
         }
-
-        const type = attachments.length > 0 ? "attachment" : "chat";
-        onSend(makePayload(type, text, attachments));
-
-        if (textareaRef.current) textareaRef.current.value = "";
-        setInputText("");
-        setHasContent(false);
-        setPendingFiles([]);
-        setOpenStickerPicker(false);
-        setOpenEmojiPicker(false);
-        resizeTextarea();
     };
 
     if (!currentTarget) {
@@ -210,7 +260,11 @@ export function ChatInterface({
         );
     }
 
-    const targetLabel = currentTarget.name === currentUsername ? "My Document" : currentTarget.name;
+    const targetProfile = currentTarget.type === 0 ? profiles[currentTarget.name] : undefined;
+    const targetLabel =
+        currentTarget.name === currentUsername
+            ? "My Document"
+            : targetProfile?.displayName || currentTarget.name;
 
     return (
         <div className="py-0 flex flex-col h-full">
@@ -222,9 +276,17 @@ export function ChatInterface({
                         onClick={onOpenMenu}
                         className="lg:hidden mr-1 text-gray-600 hover:text-black p-2 rounded-full active:bg-gray-200"
                     />
-                    <div className="w-12 h-12 rounded-full border p-2 border-black bg-gray-150 flex justify-center items-center">
-                        <User />
-                    </div>
+                    {targetProfile?.avatar ? (
+                        <img
+                            src={targetProfile.avatar}
+                            alt={targetLabel}
+                            className="w-12 h-12 rounded-full object-cover border border-gray-200"
+                        />
+                    ) : (
+                        <div className="w-12 h-12 rounded-full border p-2 border-black bg-gray-150 flex justify-center items-center">
+                            <User />
+                        </div>
+                    )}
                     <div>
                         <p className="font-semibold text-lg">{targetLabel}</p>
                         {currentTarget.type === 1 && (
@@ -241,6 +303,80 @@ export function ChatInterface({
                 </div>
             </div>
 
+            {/* Pinned Messages Banner */}
+            {pinnedList.length > 0 && (
+                <div className="border-b border-amber-200 bg-amber-50/90 px-3 py-2 text-xs text-gray-800">
+                    <div className="flex items-center justify-between gap-2">
+                        <button
+                            type="button"
+                            onClick={() => scrollToMessage(pinnedList[0].id)}
+                            className="flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer"
+                        >
+                            <Pin size={14} className="shrink-0 text-amber-600" />
+                            <div className="min-w-0 flex-1">
+                                <span className="font-semibold text-amber-800 mr-1.5">
+                                    {pinnedList[0].name === currentUsername
+                                        ? "Bạn"
+                                        : profiles[pinnedList[0].name]?.displayName || pinnedList[0].name}:
+                                </span>
+                                <span className="truncate text-gray-700">
+                                    {formatMessagePreview(pinnedList[0].mes) || "Tin nhắn đã ghim"}
+                                </span>
+                            </div>
+                        </button>
+                        <div className="flex items-center gap-1 shrink-0">
+                            {pinnedList.length > 1 && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowAllPinned((prev) => !prev)}
+                                    className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] font-medium text-amber-700 hover:bg-amber-100 cursor-pointer"
+                                >
+                                    <span>+{pinnedList.length - 1}</span>
+                                    {showAllPinned ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                onClick={() => dispatch(unpinMessage({ key: convKey, messageId: pinnedList[0].id }))}
+                                title="Bỏ ghim"
+                                className="rounded p-1 text-gray-500 hover:bg-amber-100 hover:text-gray-700 cursor-pointer"
+                            >
+                                <X size={13} />
+                            </button>
+                        </div>
+                    </div>
+
+                    {showAllPinned && pinnedList.length > 1 && (
+                        <div className="mt-2 space-y-1 border-t border-amber-200/70 pt-2 max-h-32 overflow-y-auto">
+                            {pinnedList.slice(1).map((item) => (
+                                <div key={item.id} className="flex items-center justify-between gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => scrollToMessage(item.id)}
+                                        className="min-w-0 flex-1 truncate text-left hover:underline cursor-pointer"
+                                    >
+                                        <span className="font-semibold text-amber-800 mr-1">
+                                            {item.name === currentUsername
+                                                ? "Bạn"
+                                                : profiles[item.name]?.displayName || item.name}:
+                                        </span>
+                                        <span>{formatMessagePreview(item.mes) || "Tin nhắn đã ghim"}</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => dispatch(unpinMessage({ key: convKey, messageId: item.id }))}
+                                        title="Bỏ ghim"
+                                        className="rounded p-0.5 text-gray-400 hover:text-gray-700 cursor-pointer"
+                                    >
+                                        <X size={12} />
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </div>
+            )}
+
             {/* Messages */}
             <div className="flex-1 overflow-y-auto overflow-x-hidden flex flex-col gap-1 w-full bg-gray-300/50 p-2">
                 <div className="mt-auto" />
@@ -249,21 +385,46 @@ export function ChatInterface({
                     <p className="text-center text-gray-500 mt-10">Bắt đầu cuộc trò chuyện...</p>
                 )}
 
-                {messages.map((message) => (
-                    <Message
-                        key={message.id}
-                        rawMessage={message.mes}
-                        isOwner={message.name === currentUsername}
-                        username={message.name === currentUsername ? "Bạn" : message.name}
-                        time={message.createAt}
-                    />
-                ))}
+                {messages.map((message) => {
+                    const senderProfile = profiles[message.name];
+                    const isPinned = pinnedList.some((p) => p.id === message.id);
+                    return (
+                        <Message
+                            key={message.id}
+                            messageId={message.id}
+                            rawMessage={message.mes}
+                            isOwner={message.name === currentUsername}
+                            username={
+                                message.name === currentUsername
+                                    ? "Bạn"
+                                    : senderProfile?.displayName || message.name
+                            }
+                            avatarUrl={senderProfile?.avatar}
+                            time={message.createAt}
+                            isPinned={isPinned}
+                            isHighlighted={highlightedMsgId === message.id}
+                            onTogglePin={() =>
+                                dispatch(
+                                    togglePinMessage({
+                                        key: convKey,
+                                        message: {
+                                            id: message.id,
+                                            name: message.name,
+                                            mes: message.mes,
+                                            createAt: message.createAt,
+                                        },
+                                    })
+                                )
+                            }
+                        />
+                    );
+                })}
                 <div ref={messagesEndRef} />
             </div>
 
             {/* Composer */}
             <div className="mb-16 lg:mb-0">
-                <ChatToolBar inputRef={textareaRef} onInsert={handleInput} />
+                <ChatToolBar inputRef={editorRef} onInsert={handleInput} />
                 <div className="flex flex-col p-1 pt-0">
                     {(isUploading || uploadError) && (
                         <div className="px-2 pb-1 text-xs">
@@ -333,30 +494,19 @@ export function ChatInterface({
                         onChange={handleFileSelect}
                     />
 
-                    {hasMarkdownSyntax(inputText) && (
-                        <div className="mx-3 mb-2 px-3 py-2 rounded-xl bg-gray-50 border border-gray-200 text-gray-800 max-h-28 overflow-y-auto">
-                            <p className="text-[11px] font-semibold text-gray-400 mb-1">
-                                Xem trước:
-                            </p>
-                            <div
-                                style={{ fontSize: "var(--chat-font-size, 15px)" }}
-                                className={MARKDOWN_PROSE_CLASS}
-                                dangerouslySetInnerHTML={{
-                                    __html: markdownToHtml(inputText),
-                                }}
-                            />
-                        </div>
-                    )}
-
                     <div className="min-h-4 flex p-2 pt-0">
-                        <textarea
+                        <div
+                            ref={editorRef}
+                            contentEditable
+                            suppressContentEditableWarning
+                            role="textbox"
+                            aria-multiline="true"
+                            data-placeholder={`Nhập tin nhắn gửi tới ${targetLabel}...`}
                             style={{ fontSize: "var(--chat-font-size, 15px)" }}
-                            className="min-w-0 text-md bg-neutral-200/75 rounded-3xl p-2 ps-4 flex-1 resize-none border-none outline-none focus:ring-0 focus:ring-offset-0"
-                            onChange={handleInput}
+                            className={`min-w-0 max-h-[150px] overflow-y-auto bg-neutral-200/75 rounded-3xl py-2 px-4 flex-1 border-none outline-none focus:ring-0 empty:before:content-[attr(data-placeholder)] empty:before:text-gray-400 empty:before:pointer-events-none ${MARKDOWN_PROSE_CLASS}`}
+                            onInput={handleInput}
                             onKeyDown={handleKeyDown}
-                            ref={textareaRef}
-                            rows={1}
-                            placeholder={`Nhập tin nhắn gửi tới ${targetLabel}...`}
+                            onPaste={handlePaste}
                         />
 
                         <div className="flex items-start px-3 justify-end gap-3">
@@ -383,7 +533,7 @@ export function ChatInterface({
                                 {openStickerPicker && (
                                     <StickerPicker
                                         onSelect={(src) => {
-                                            onSend(makePayload("sticker", src));
+                                            onSend(makePayload("sticker", src, [], myProfile));
                                             setOpenStickerPicker(false);
                                         }}
                                         onClose={() => setOpenStickerPicker(false)}
