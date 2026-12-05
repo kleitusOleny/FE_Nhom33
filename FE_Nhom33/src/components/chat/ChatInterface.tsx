@@ -120,6 +120,7 @@ export function ChatInterface({
     const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
     const [openStickerPicker, setOpenStickerPicker] = useState(false);
     const [openGifPicker, setOpenGifPicker] = useState(false);
+    const [isDraggingFile, setIsDraggingFile] = useState(false);
     const [openEmojiPicker, setOpenEmojiPicker] = useState(false);
     const [uploadError, setUploadError] = useState("");
     const [showAllPinned, setShowAllPinned] = useState(false);
@@ -175,7 +176,16 @@ export function ChatInterface({
     };
 
     const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-        if (event.nativeEvent.isComposing || event.key !== "Enter") return;
+        if (event.nativeEvent.isComposing) return;
+
+        if (event.key === "Escape") {
+            setOpenStickerPicker(false);
+            setOpenGifPicker(false);
+            setOpenEmojiPicker(false);
+            return;
+        }
+
+        if (event.key !== "Enter") return;
 
         event.preventDefault();
         if (event.altKey) {
@@ -192,6 +202,16 @@ export function ChatInterface({
     };
 
     const handlePaste = (event: ClipboardEvent<HTMLDivElement>) => {
+        // Dán ảnh (chụp màn hình, copy ảnh) thì đưa vào danh sách tệp chờ gửi
+        const pastedFiles = Array.from(event.clipboardData.files ?? []).filter((file) =>
+            file.type.startsWith("image/")
+        );
+        if (pastedFiles.length > 0) {
+            event.preventDefault();
+            addFiles(pastedFiles);
+            return;
+        }
+
         event.preventDefault();
         const plainText = event.clipboardData.getData("text/plain");
         if (plainText) {
@@ -200,8 +220,7 @@ export function ChatInterface({
         }
     };
 
-    const handleFileSelect = (event: ChangeEvent<HTMLInputElement>) => {
-        const files = Array.from(event.target.files ?? []);
+    const addFiles = (files: File[]) => {
         if (files.length === 0) return;
 
         const accepted: PendingFile[] = [];
@@ -220,6 +239,10 @@ export function ChatInterface({
             setPendingFiles((prev) => [...prev, ...accepted]);
         }
         setUploadError(errors.join("\n"));
+    };
+
+    const handleFileSelect = (event: ChangeEvent<HTMLInputElement>) => {
+        addFiles(Array.from(event.target.files ?? []));
         event.target.value = "";
     };
 
@@ -297,7 +320,31 @@ export function ChatInterface({
             : targetProfile?.displayName || currentTarget.name;
 
     return (
-        <div className="py-0 flex flex-col h-full">
+        <div
+            className="py-0 flex flex-col h-full relative"
+            onDragOver={(event) => {
+                if (event.dataTransfer.types.includes("Files")) {
+                    event.preventDefault();
+                    setIsDraggingFile(true);
+                }
+            }}
+            onDragLeave={(event) => {
+                if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+                setIsDraggingFile(false);
+            }}
+            onDrop={(event) => {
+                if (!event.dataTransfer.types.includes("Files")) return;
+                event.preventDefault();
+                setIsDraggingFile(false);
+                addFiles(Array.from(event.dataTransfer.files ?? []));
+            }}
+        >
+            {isDraggingFile && (
+                <div className="pointer-events-none absolute inset-0 z-[60] flex flex-col items-center justify-center gap-2 border-2 border-dashed border-indigo-400 bg-indigo-50/80 text-indigo-700">
+                    <Image size={36} />
+                    <p className="text-sm font-semibold">Thả tệp vào đây để gửi</p>
+                </div>
+            )}
             <div className="flex justify-between items-center p-1 px-3 border border-gray-200 h-16">
                 <div className="flex gap-3 items-center">
                     <Menu
