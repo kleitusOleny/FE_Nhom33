@@ -8,9 +8,10 @@ import Search from "@/components/leftsidebar/Search.tsx";
 import ChatFilterBar from "@/components/leftsidebar/ChatFilterBar.tsx";
 import UserChatItem from "@/components/leftsidebar/UserChatItem.tsx";
 import GroupChatItem from "@/components/leftsidebar/GroupChatItem.tsx";
+import SettingsModal from "@/components/settings/SettingsModal.tsx";
+import { chatSocketService } from "@/services/chatSocketService";
 import { WebsocketInstance } from "@/socket/WebsocketInstance";
 import { WebSocketEvent } from "@/socket/types/WebSoketMessage";
-import { chatSocketService } from "@/services/chatSocketService";
 import {
   openOrAddChatTarget,
   setCurrentTarget,
@@ -49,6 +50,7 @@ export default function LeftSideBar() {
     });
   };
   const [menuOpen, setMenuOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const pendingUserRef = useRef("");
   const pendingGroupRef = useRef("");
@@ -235,7 +237,10 @@ export default function LeftSideBar() {
             >
               <button
                 type="button"
-                onClick={() => { setMenuOpen(false); navigate("/settings"); }}
+                onClick={() => {
+                  setMenuOpen(false)
+                  setSettingsOpen(true);
+                }}
                 className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg hover:bg-gray-100 transition-colors text-left cursor-pointer"
               >
                 <Settings size={16} />
@@ -370,6 +375,11 @@ export default function LeftSideBar() {
           )}
         </div>
       </div>
+
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+      />
     </aside>
   );
 }

@@ -455,6 +455,7 @@ export function ChatInterface({
                                 Xem trước:
                             </p>
                             <div
+                                style={{ fontSize: "var(--chat-font-size, 15px)" }}
                                 className={MARKDOWN_PROSE_CLASS}
                                 dangerouslySetInnerHTML={{
                                     __html: markdownToHtml(inputText),
@@ -465,6 +466,7 @@ export function ChatInterface({
 
                     <div className="min-h-4 flex p-2 pt-0">
                         <textarea
+                            style={{ fontSize: "var(--chat-font-size, 15px)" }}
                             className="min-w-0 text-md bg-neutral-200/75 rounded-3xl p-2 ps-4 flex-1 resize-none border-none outline-none focus:ring-0 focus:ring-offset-0"
                             onChange={handleInput}
                             onKeyDown={handleKeyDown}
