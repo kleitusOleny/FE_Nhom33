@@ -1,5 +1,7 @@
 import { User } from "lucide-react";
 import { AttachmentBubble } from "./AttachmentBubble";
+import { LinkPreview } from "./LinkPreview";
+import { extractFirstUrl } from "@/services/linkPreviewService";
 import type { MessageContent, MessagePayloadType } from "@/types/Message";
 import { MARKDOWN_PROSE_CLASS, markdownToHtml } from "@/utils/markdownUtil";
 
@@ -69,6 +71,7 @@ export function Message({ rawMessage, isOwner, username, time }: MessageProps) {
     if (!contentObj.content && contentObj.attachment.length === 0) return null;
 
     const formattedTime = formatTime(time);
+    const previewUrl = contentObj.type !== "sticker" ? extractFirstUrl(contentObj.content) : null;
 
     return (
         <div className="w-full">
@@ -117,6 +120,7 @@ export function Message({ rawMessage, isOwner, username, time }: MessageProps) {
                                 {contentObj.type === "attachment" && (contentObj.content || formattedTime) && (
                                     <div className={`w-fit mt-1 p-2 px-3 rounded-2xl shadow-sm ${isOwner ? "bg-indigo-600 text-white" : "bg-white"}`}>
                                         {contentObj.content && renderMarkdown(contentObj.content)}
+                                        {previewUrl && <LinkPreview url={previewUrl} isOwner={isOwner} />}
                                         {formattedTime && (
                                             <div className="w-full flex justify-end">
                                                 <p className={`${isOwner ? "text-indigo-200" : "text-gray-500"} text-end rounded text-[10px] mt-2`}>
@@ -139,6 +143,7 @@ export function Message({ rawMessage, isOwner, username, time }: MessageProps) {
                                     </p>
                                 )}
                                 {renderMarkdown(contentObj.content)}
+                                {previewUrl && <LinkPreview url={previewUrl} isOwner={isOwner} />}
                                 {formattedTime && (
                                     <div className="w-full flex justify-end">
                                         <p className={`${isOwner ? "text-indigo-200" : "text-gray-500"} text-end rounded text-[10px] mt-2`}>

@@ -1,0 +1,76 @@
+import { useEffect, useState } from "react";
+import { ExternalLink } from "lucide-react";
+import { fetchLinkPreview, type LinkPreviewData } from "@/services/linkPreviewService";
+
+interface LinkPreviewProps {
+    url: string;
+    isOwner?: boolean;
+}
+
+export function LinkPreview({ url, isOwner = false }: LinkPreviewProps) {
+    const [result, setResult] = useState<{ url: string; data: LinkPreviewData | null } | null>(null);
+    const [imgErrorUrl, setImgErrorUrl] = useState<string | null>(null);
+
+    useEffect(() => {
+        let cancelled = false;
+
+        fetchLinkPreview(url).then((res) => {
+            if (!cancelled) {
+                setResult({ url, data: res });
+            }
+        });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [url]);
+
+    const data = result?.url === url ? result.data : null;
+    if (!data) return null;
+
+    const imgError = imgErrorUrl === data.url;
+
+    const hostname = (() => {
+        try {
+            return new URL(data.url).hostname.replace(/^www\./, "");
+        } catch {
+            return data.siteName ?? "";
+        }
+    })();
+
+    return (
+        <a
+            href={data.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`mt-2 block overflow-hidden rounded-xl border transition-opacity hover:opacity-95 ${
+                isOwner
+                    ? "border-indigo-400/40 bg-indigo-700/60 text-white"
+                    : "border-gray-200 bg-gray-50 text-gray-800"
+            }`}
+        >
+            {data.image && !imgError && (
+                <img
+                    src={data.image}
+                    alt={data.title}
+                    onError={() => setImgErrorUrl(data.url)}
+                    className="max-h-44 w-full object-cover"
+                />
+            )}
+            <div className="p-2.5 flex flex-col gap-1">
+                <div className="flex items-center gap-1.5 text-[11px] opacity-75">
+                    {data.favicon ? (
+                        <img src={data.favicon} alt="" className="w-3.5 h-3.5 rounded-sm shrink-0" />
+                    ) : (
+                        <ExternalLink size={12} className="shrink-0" />
+                    )}
+                    <span className="truncate">{data.siteName || hostname}</span>
+                </div>
+                <p className="text-sm font-semibold leading-snug line-clamp-2">{data.title}</p>
+                {data.description && (
+                    <p className="text-xs opacity-80 leading-snug line-clamp-2">{data.description}</p>
+                )}
+            </div>
+        </a>
+    );
+}
