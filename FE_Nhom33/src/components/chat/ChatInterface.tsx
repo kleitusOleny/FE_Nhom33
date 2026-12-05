@@ -6,6 +6,7 @@ import type { AppDispatch, RootState } from "@/store/store";
 import {
     ChevronDown,
     ChevronUp,
+    CornerUpLeft,
     FileText,
     Film,
     Image,
@@ -13,6 +14,7 @@ import {
     Menu,
     PanelRight,
     Pin,
+    Search,
     SendHorizonal,
     Smile,
     Sticker,
@@ -26,7 +28,7 @@ import GifPicker from "./GifPicker";
 import EmojiCustomPicker from "./EmojiCustomPicker";
 import { useUpload } from "@/hooks/useUpload";
 import { validateAttachment, getAttachmentKind } from "@/services/storageService";
-import type { AttachmentValue, UserProfile } from "@/types/Message";
+import type { AttachmentValue, ReplyReference, UserProfile } from "@/types/Message";
 import {
     formatMessagePreview,
     htmlToMarkdown,
@@ -90,7 +92,8 @@ const makePayload = (
     type: "chat" | "sticker" | "attachment",
     content: string,
     attachment: AttachmentValue[] = [],
-    senderProfile?: UserProfile
+    senderProfile?: UserProfile,
+    replyTo?: ReplyReference | null
 ) =>
     JSON.stringify({
         type,
@@ -99,7 +102,20 @@ const makePayload = (
         ...(senderProfile && (senderProfile.avatar || senderProfile.displayName)
             ? { senderProfile }
             : {}),
+        ...(replyTo ? { replyTo } : {}),
     });
+
+/** Lấy phần văn bản của tin nhắn để tìm kiếm và trích dẫn. */
+const getSearchableText = (rawMessage: string): string => {
+    if (!rawMessage) return "";
+    try {
+        const parsed = JSON.parse(rawMessage) as { type?: string; content?: string };
+        if (parsed?.type === "sticker") return "";
+        return typeof parsed.content === "string" ? parsed.content : "";
+    } catch {
+        return rawMessage;
+    }
+};
 
 export function ChatInterface({
     currentTarget,
@@ -121,6 +137,10 @@ export function ChatInterface({
     const [openStickerPicker, setOpenStickerPicker] = useState(false);
     const [openGifPicker, setOpenGifPicker] = useState(false);
     const [isDraggingFile, setIsDraggingFile] = useState(false);
+    const [replyTarget, setReplyTarget] = useState<ReplyReference | null>(null);
+    const [searchOpen, setSearchOpen] = useState(false);
+    const [searchTerm, setSearchTerm] = useState("");
+    const [searchIndex, setSearchIndex] = useState(0);
     const [openEmojiPicker, setOpenEmojiPicker] = useState(false);
     const [uploadError, setUploadError] = useState("");
     const [showAllPinned, setShowAllPinned] = useState(false);
@@ -147,6 +167,28 @@ export function ChatInterface({
     useEffect(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }, [messages]);
+
+    const searchResults = useMemo(() => {
+        const keyword = searchTerm.trim().toLowerCase();
+        if (!keyword) return [];
+        return messages.filter((message) =>
+            getSearchableText(message.mes).toLowerCase().includes(keyword)
+        );
+    }, [messages, searchTerm]);
+
+    const jumpToSearchResult = (index: number) => {
+        if (searchResults.length === 0) return;
+        const safeIndex =
+            ((index % searchResults.length) + searchResults.length) % searchResults.length;
+        setSearchIndex(safeIndex);
+        scrollToMessage(searchResults[safeIndex].id);
+    };
+
+    const closeSearch = () => {
+        setSearchOpen(false);
+        setSearchTerm("");
+        setSearchIndex(0);
+    };
 
     const handleInput = () => {
         const el = editorRef.current;
@@ -182,6 +224,8 @@ export function ChatInterface({
             setOpenStickerPicker(false);
             setOpenGifPicker(false);
             setOpenEmojiPicker(false);
+            setReplyTarget(null);
+            if (searchOpen) closeSearch();
             return;
         }
 
@@ -285,12 +329,14 @@ export function ChatInterface({
             }
 
             const type = attachments.length > 0 ? "attachment" : "chat";
-            onSend(makePayload(type, text, attachments, myProfile));
+            onSend(makePayload(type, text, attachments, myProfile, replyTarget));
 
             if (editorRef.current) editorRef.current.innerHTML = "";
             setHasContent(false);
             setPendingFiles([]);
+            setReplyTarget(null);
             setOpenStickerPicker(false);
+            setOpenGifPicker(false);
             setOpenEmojiPicker(false);
         } finally {
             sendingRef.current = false;
@@ -371,6 +417,21 @@ export function ChatInterface({
                     </div>
                 </div>
                 <div className="flex gap-1">
+                    <button
+                        type="button"
+                        title="Tìm trong hội thoại"
+                        aria-label="Tìm trong hội thoại"
+                        onClick={() => {
+                            if (searchOpen) {
+                                closeSearch();
+                            } else {
+                                setSearchOpen(true);
+                            }
+                        }}
+                        className={`rounded p-2 cursor-pointer hover:text-neutral-500 dark:hover:text-neutral-400 ${searchOpen ? "bg-indigo-200 text-indigo-700" : ""}`}
+                    >
+                        <Search size="1.5rem" />
+                    </button>
                     <PanelRight
                         size="2.25rem"
                         className={`rounded p-2 cursor-pointer hover:text-neutral-500 dark:hover:text-neutral-400 ${closeTabState ? "bg-indigo-200 text-indigo-700" : ""}`}
@@ -378,6 +439,67 @@ export function ChatInterface({
                     />
                 </div>
             </div>
+
+            {searchOpen && (
+                <div className="flex flex-wrap items-center gap-2 border-b border-gray-200 bg-gray-50 px-3 py-2">
+                    <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 focus-within:border-indigo-500">
+                        <Search size={15} className="shrink-0 text-gray-400" />
+                        <input
+                            type="search"
+                            autoFocus
+                            value={searchTerm}
+                            placeholder="Tìm tin nhắn trong hội thoại..."
+                            className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-gray-400"
+                            onChange={(event) => {
+                                setSearchTerm(event.target.value);
+                                setSearchIndex(0);
+                            }}
+                            onKeyDown={(event) => {
+                                if (event.key === "Enter") {
+                                    event.preventDefault();
+                                    jumpToSearchResult(event.shiftKey ? searchIndex - 1 : searchIndex + 1);
+                                }
+                                if (event.key === "Escape") closeSearch();
+                            }}
+                        />
+                    </div>
+                    <span className="shrink-0 text-xs text-gray-500">
+                        {searchTerm.trim()
+                            ? searchResults.length === 0
+                                ? "Không có kết quả"
+                                : `${searchIndex + 1}/${searchResults.length}`
+                            : "Nhập từ khoá để tìm"}
+                    </span>
+                    <div className="flex shrink-0 items-center gap-1">
+                        <button
+                            type="button"
+                            title="Kết quả trước (Shift+Enter)"
+                            disabled={searchResults.length === 0}
+                            onClick={() => jumpToSearchResult(searchIndex - 1)}
+                            className="rounded p-1 text-gray-600 hover:bg-gray-200 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                        >
+                            <ChevronUp size={16} />
+                        </button>
+                        <button
+                            type="button"
+                            title="Kết quả sau (Enter)"
+                            disabled={searchResults.length === 0}
+                            onClick={() => jumpToSearchResult(searchIndex + 1)}
+                            className="rounded p-1 text-gray-600 hover:bg-gray-200 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                        >
+                            <ChevronDown size={16} />
+                        </button>
+                        <button
+                            type="button"
+                            title="Đóng tìm kiếm (Esc)"
+                            onClick={closeSearch}
+                            className="rounded p-1 text-gray-600 hover:bg-gray-200 cursor-pointer"
+                        >
+                            <X size={16} />
+                        </button>
+                    </div>
+                </div>
+            )}
 
             {/* Pinned Messages Banner */}
             {pinnedList.length > 0 && (
@@ -495,6 +617,17 @@ export function ChatInterface({
                             onForward={
                                 onForward ? () => onForward(message.mes) : undefined
                             }
+                            onReply={() =>
+                                setReplyTarget({
+                                    id: message.id,
+                                    name:
+                                        message.name === currentUsername
+                                            ? "Bạn"
+                                            : senderProfile?.displayName || message.name,
+                                    preview: formatMessagePreview(message.mes),
+                                })
+                            }
+                            onJumpToMessage={scrollToMessage}
                             imageList={messageImageUrls}
                         />
                     );
@@ -506,6 +639,27 @@ export function ChatInterface({
             <div className="mb-16 lg:mb-0">
                 <ChatToolBar inputRef={editorRef} onInsert={handleInput} />
                 <div className="flex flex-col p-1 pt-0">
+                    {replyTarget && (
+                        <div className="mx-2 mb-1 flex items-start gap-2 rounded-lg border-l-4 border-indigo-400 bg-gray-100 px-2.5 py-1.5">
+                            <CornerUpLeft size={14} className="mt-0.5 shrink-0 text-indigo-500" />
+                            <div className="min-w-0 flex-1">
+                                <p className="truncate text-[11px] font-semibold text-indigo-600">
+                                    Đang trả lời {replyTarget.name}
+                                </p>
+                                <p className="truncate text-[11px] text-gray-500">
+                                    {replyTarget.preview || "Tin nhắn"}
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                title="Huỷ trả lời"
+                                onClick={() => setReplyTarget(null)}
+                                className="shrink-0 rounded p-0.5 text-gray-500 hover:bg-gray-200 hover:text-gray-700 cursor-pointer"
+                            >
+                                <X size={13} />
+                            </button>
+                        </div>
+                    )}
                     {(isUploading || uploadError) && (
                         <div className="px-2 pb-1 text-xs">
                             {isUploading ? (

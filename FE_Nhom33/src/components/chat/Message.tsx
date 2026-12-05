@@ -1,9 +1,9 @@
-import { Pin, PinOff, Share2, User } from "lucide-react";
+import { CornerUpLeft, Pin, PinOff, Share2, User } from "lucide-react";
 import { AttachmentBubble } from "./AttachmentBubble";
 import { LinkPreview } from "./LinkPreview";
 import { extractUrls } from "@/services/linkPreviewService";
 import { openImageViewer } from "@/utils/imageViewer";
-import type { MessageContent, MessagePayloadType } from "@/types/Message";
+import type { MessageContent, MessagePayloadType, ReplyReference } from "@/types/Message";
 import { MARKDOWN_PROSE_CLASS, markdownToHtml } from "@/utils/markdownUtil";
 
 const renderMarkdown = (text: string) => (
@@ -25,6 +25,8 @@ interface MessageProps {
     isHighlighted?: boolean;
     onTogglePin?: () => void;
     onForward?: () => void;
+    onReply?: () => void;
+    onJumpToMessage?: (messageId: number) => void;
     imageList?: string[];
 }
 
@@ -49,6 +51,7 @@ const extractMessageContent = (rawMessage: string): MessageContent => {
                     type,
                     content: typeof parsed.content === "string" ? parsed.content : "",
                     attachment,
+                    replyTo: parsed.replyTo,
                 };
             }
         }
@@ -89,6 +92,8 @@ export function Message({
     isHighlighted = false,
     onTogglePin,
     onForward,
+    onReply,
+    onJumpToMessage,
     imageList,
 }: MessageProps) {
     const contentObj = extractMessageContent(rawMessage);
@@ -96,11 +101,22 @@ export function Message({
     if (!contentObj.content && contentObj.attachment.length === 0) return null;
 
     const formattedTime = formatTime(time);
+    const replyTo: ReplyReference | undefined = contentObj.replyTo;
     const previewUrls =
         contentObj.type === "sticker" ? [] : extractUrls(contentObj.content, 3);
 
     const pinButton = (
         <div className="self-center flex items-center shrink-0">
+            {onReply && (
+                <button
+                    type="button"
+                    onClick={onReply}
+                    title="Trả lời tin nhắn"
+                    className="p-1.5 rounded-full opacity-0 group-hover:opacity-100 text-gray-400 hover:text-indigo-600 hover:bg-gray-200/70 transition-opacity cursor-pointer"
+                >
+                    <CornerUpLeft size={14} />
+                </button>
+            )}
             {onForward && (
                 <button
                     type="button"
@@ -152,6 +168,28 @@ export function Message({
                     )
                 )}
                 <div className="max-w-[60%] lg:max-w-[50%]">
+                    {replyTo && (
+                        <button
+                            type="button"
+                            onClick={() =>
+                                replyTo.id ? onJumpToMessage?.(replyTo.id) : undefined
+                            }
+                            title={replyTo.id ? "Tới tin nhắn được trả lời" : undefined}
+                            className={`mb-1 flex w-full max-w-xs items-start gap-2 overflow-hidden rounded-lg border-l-4 border-indigo-400 bg-gray-100/90 px-2 py-1 text-left transition ${
+                                replyTo.id ? "cursor-pointer hover:bg-gray-200/80" : "cursor-default"
+                            }`}
+                        >
+                            <CornerUpLeft size={13} className="mt-0.5 shrink-0 text-indigo-500" />
+                            <span className="min-w-0 flex-1">
+                                <span className="block truncate text-[11px] font-semibold text-indigo-600">
+                                    {replyTo.name}
+                                </span>
+                                <span className="block truncate text-[11px] text-gray-500">
+                                    {replyTo.preview || "Tin nhắn"}
+                                </span>
+                            </span>
+                        </button>
+                    )}
                     {previewUrls.length > 0 && (
                         <div
                             className={`mb-1 flex flex-col gap-1 ${isOwner ? "items-end" : "items-start"}`}
