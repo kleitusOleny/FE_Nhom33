@@ -1,8 +1,10 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
-import type {
-  ReceiveMsgGetChatRoomPayload,
-  ReceiveMsgGetUserListPayload,
-} from "@/socket/types/WebsocketReceivePayload";
+import type { UserProfile } from "@/types/Message";
+import {
+  extractProfilesFromMessages,
+  loadCachedProfiles,
+  saveCachedProfiles,
+} from "@/utils/profileUtil";
 
 export interface ChatTarget {
   name: string;
@@ -32,43 +34,51 @@ export interface RoomData {
   messages: ChatMessage[];
 }
 
-const toTimestamp = (value?: string): number => {
-  if (!value) return 0;
-  const time = new Date(value).getTime();
-  return Number.isNaN(time) ? 0 : time;
-};
+const PINNED_STORAGE_KEY = "chat_pinned_v1";
+const PINNED_CHATS_STORAGE_KEY = "chat_pinned_conversations_v1";
 
-const isDuplicateMessage = (list: ChatMessage[], message: ChatMessage): boolean =>
-  list.some((item) => {
-    if (item.id !== 0 && message.id !== 0) {
-      return item.id === message.id;
-    }
-    return item.createAt === message.createAt && item.mes === message.mes;
-  });
+export interface PinnedMessage {
+  id: number;
+  name: string;
+  mes: string;
+  createAt: string;
+}
 
-const readStoredTarget = (): ChatTarget | null => {
+const loadPinnedMessages = (): Record<string, PinnedMessage[]> => {
   try {
-    const raw = localStorage.getItem("current_chat_target");
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<ChatTarget> | null;
-    if (!parsed || typeof parsed.name !== "string" || !parsed.name) return null;
-    return {
-      name: parsed.name,
-      type: parsed.type === 1 ? 1 : 0,
-      actionTime: parsed.actionTime,
-      memberCount: parsed.memberCount,
-    };
+    const raw = localStorage.getItem(PINNED_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
   } catch {
-    return null;
+    return {};
   }
 };
 
-const persistTarget = (target: ChatTarget | null) => {
+const savePinnedMessages = (pinned: Record<string, PinnedMessage[]>) => {
   try {
-    if (target) localStorage.setItem("current_chat_target", JSON.stringify(target));
-    else localStorage.removeItem("current_chat_target");
+    localStorage.setItem(PINNED_STORAGE_KEY, JSON.stringify(pinned));
   } catch {
-    // localStorage có thể không khả dụng (private mode)
+    // Ignore storage quota errors
+  }
+};
+
+const loadPinnedChats = (): string[] => {
+  try {
+    const raw = localStorage.getItem(PINNED_CHATS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+const savePinnedChats = (pinned: string[]) => {
+  try {
+    localStorage.setItem(PINNED_CHATS_STORAGE_KEY, JSON.stringify(pinned));
+  } catch {
+    // Ignore storage quota errors
   }
 };
 
@@ -78,36 +88,38 @@ interface ChatState {
   peopleHistory: Record<string, ChatMessage[]>;
   roomHistory: Record<string, RoomData>;
   onlineUsers: Record<string, boolean>;
-  currentViewAttachment: { state: boolean; index: number };
-  openCreateRoom: boolean;
-  openJoinRoom: boolean;
+  profiles: Record<string, UserProfile>;
+  pinnedMessages: Record<string, PinnedMessage[]>;
+  pinnedChats: string[];
   loadingUserList: boolean;
   loadingMessages: boolean;
   error: string | null;
 }
 
-type RoomHistoryPayload = Omit<
-  ReceiveMsgGetChatRoomPayload,
-  "userList" | "chatData"
-> & {
-  userList?: RoomMember[];
-  user?: RoomMember[];
-  chatData?: ChatMessage[];
-  chatMess?: ChatMessage[];
-};
-
 const initialState: ChatState = {
   userList: [],
-  currentTarget: readStoredTarget(),
+  currentTarget: null,
   peopleHistory: {},
   roomHistory: {},
   onlineUsers: {},
-  currentViewAttachment: { state: false, index: -1 },
-  openCreateRoom: false,
-  openJoinRoom: false,
+  profiles: loadCachedProfiles(),
+  pinnedMessages: loadPinnedMessages(),
+  pinnedChats: loadPinnedChats(),
   loadingUserList: false,
   loadingMessages: false,
   error: null,
+};
+
+const mergeProfiles = (
+  state: ChatState,
+  extracted: Record<string, UserProfile>
+) => {
+  const entries = Object.entries(extracted);
+  if (entries.length === 0) return;
+  for (const [username, profile] of entries) {
+    state.profiles[username] = { ...state.profiles[username], ...profile };
+  }
+  saveCachedProfiles(state.profiles);
 };
 
 const chatSlice = createSlice({
@@ -126,20 +138,15 @@ const chatSlice = createSlice({
       state.loadingMessages = false;
     },
     setUserList(state, action: PayloadAction<ChatTarget[]>) {
-      const sorted = [...action.payload].sort(
-        (a, b) => toTimestamp(b.actionTime) - toTimestamp(a.actionTime)
-      );
-      state.userList = sorted;
+      state.userList = action.payload;
       state.loadingUserList = false;
       state.error = null;
-      if (!state.currentTarget && sorted.length > 0) {
-        state.currentTarget = sorted[0];
-        persistTarget(state.currentTarget);
+      if (!state.currentTarget && action.payload.length > 0) {
+        state.currentTarget = action.payload[0];
       }
     },
     setCurrentTarget(state, action: PayloadAction<ChatTarget | null>) {
       state.currentTarget = action.payload;
-      persistTarget(action.payload);
     },
     openOrAddChatTarget(state, action: PayloadAction<ChatTarget>) {
       const target = action.payload;
@@ -154,7 +161,6 @@ const chatSlice = createSlice({
         state.userList.unshift(target);
         state.currentTarget = target;
       }
-      persistTarget(state.currentTarget);
     },
     removeChatTarget(
       state,
@@ -169,7 +175,6 @@ const chatSlice = createSlice({
         state.currentTarget.name === action.payload.name
       ) {
         state.currentTarget = state.userList[0] ?? null;
-        persistTarget(state.currentTarget);
       }
       if (action.payload.type === 1) {
         delete state.roomHistory[action.payload.name];
@@ -181,21 +186,19 @@ const chatSlice = createSlice({
       state,
       action: PayloadAction<{ targetName: string; messages: ChatMessage[] }>
     ) {
-      const existing = state.peopleHistory[action.payload.targetName] ?? [];
-      const source = action.payload.messages.length > 0 ? action.payload.messages : existing;
-      const sorted = [...source].sort((a, b) => a.id - b.id);
+      const sorted = [...action.payload.messages].sort((a, b) => a.id - b.id);
       state.peopleHistory[action.payload.targetName] = sorted;
       state.loadingMessages = false;
+      mergeProfiles(state, extractProfilesFromMessages(sorted));
     },
     setRoomHistory(state, action: PayloadAction<RoomData>) {
-      const existing = state.roomHistory[action.payload.name]?.messages ?? [];
-      const source = action.payload.messages.length > 0 ? action.payload.messages : existing;
-      const sorted = [...source].sort((a, b) => a.id - b.id);
+      const sorted = [...action.payload.messages].sort((a, b) => a.id - b.id);
       state.roomHistory[action.payload.name] = {
         ...action.payload,
         messages: sorted,
       };
       state.loadingMessages = false;
+      mergeProfiles(state, extractProfilesFromMessages(sorted));
       const target = state.userList.find(
         (c) => c.type === 1 && c.name === action.payload.name
       );
@@ -219,12 +222,27 @@ const chatSlice = createSlice({
     ) {
       const { targetName, type, message } = action.payload;
 
+      const upsertMessage = (list: ChatMessage[]) => {
+        const optimisticIdx =
+          message.id > 0
+            ? list.findIndex(
+                (m) => m.id < 0 && m.name === message.name && m.mes === message.mes
+              )
+            : -1;
+        if (optimisticIdx !== -1) {
+          list[optimisticIdx] = message;
+          return;
+        }
+        if (message.id > 0 && list.some((m) => m.id === message.id)) {
+          return;
+        }
+        list.push(message);
+      };
+
       if (type === 1) {
         const room = state.roomHistory[targetName];
         if (room) {
-          if (!isDuplicateMessage(room.messages, message)) {
-            room.messages.push(message);
-          }
+          upsertMessage(room.messages);
         } else {
           state.roomHistory[targetName] = {
             name: targetName,
@@ -234,11 +252,10 @@ const chatSlice = createSlice({
         }
       } else {
         const list = state.peopleHistory[targetName] ?? [];
-        if (!isDuplicateMessage(list, message)) {
-          list.push(message);
-          state.peopleHistory[targetName] = list;
-        }
+        upsertMessage(list);
+        state.peopleHistory[targetName] = list;
       }
+      mergeProfiles(state, extractProfilesFromMessages([message]));
 
       const existing = state.userList.find(
         (c) => c.type === type && c.name === targetName
@@ -259,92 +276,53 @@ const chatSlice = createSlice({
     ) {
       state.onlineUsers[action.payload.username] = action.payload.status;
     },
-    addRoomMember(
+    setUserProfile(
       state,
-      action: PayloadAction<{ roomName: string; member: RoomMember }>
+      action: PayloadAction<{ username: string; profile: UserProfile }>
     ) {
-      const room = state.roomHistory[action.payload.roomName];
-      if (!room) return;
-      const exists = room.members.some(
-        (member) => member.name.toLowerCase() === action.payload.member.name.toLowerCase()
-      );
-      if (exists) return;
-      room.members.push(action.payload.member);
-      const target = state.userList.find(
-        (item) => item.type === 1 && item.name === action.payload.roomName
-      );
-      if (target) target.memberCount = room.members.length;
+      state.profiles[action.payload.username] = action.payload.profile;
+      saveCachedProfiles(state.profiles);
     },
-    setViewAttachmentIndex(
+    togglePinMessage(
       state,
-      action: PayloadAction<{ state: boolean; index: number }>
+      action: PayloadAction<{ key: string; message: PinnedMessage }>
     ) {
-      state.currentViewAttachment = action.payload;
+      const { key, message } = action.payload;
+      const list = state.pinnedMessages[key] ?? [];
+      const exists = list.some((m) => m.id === message.id);
+      state.pinnedMessages[key] = exists
+        ? list.filter((m) => m.id !== message.id)
+        : [message, ...list];
+      savePinnedMessages(state.pinnedMessages);
     },
-    setOpenCreateRoom(state, action: PayloadAction<boolean>) {
-      state.openCreateRoom = action.payload;
-    },
-    setOpenJoinRoom(state, action: PayloadAction<boolean>) {
-      state.openJoinRoom = action.payload;
-    },
-    addNewUserToSidebar(
+    unpinMessage(
       state,
-      action: PayloadAction<ReceiveMsgGetUserListPayload>
+      action: PayloadAction<{ key: string; messageId: number }>
     ) {
-      const newUser = action.payload;
-      const exists = state.userList.some(
-        (user) => user.name.toLowerCase() === newUser.name.toLowerCase()
-      );
-      if (!exists) {
-        state.userList = [
-          {
-            name: newUser.name,
-            type: newUser.type === 1 ? 1 : 0,
-            actionTime: newUser.actionTime,
-          },
-          ...state.userList,
-        ];
-      }
+      const { key, messageId } = action.payload;
+      const list = state.pinnedMessages[key];
+      if (!list) return;
+      state.pinnedMessages[key] = list.filter((m) => m.id !== messageId);
+      savePinnedMessages(state.pinnedMessages);
     },
-    setCurrentChatTarget(
+    togglePinChat(
       state,
-      action: PayloadAction<{
-        name: string;
-        type: number;
-        actionTime?: string;
-        memberCount?: number;
-      }>
+      action: PayloadAction<{ name: string; type: 0 | 1 }>
     ) {
-      state.currentTarget = {
-        name: action.payload.name,
-        type: action.payload.type === 1 ? 1 : 0,
-        actionTime: action.payload.actionTime,
-        memberCount: action.payload.memberCount,
-      };
-      persistTarget(state.currentTarget);
-    },
-    updateRoomHistory(state, action: PayloadAction<RoomHistoryPayload>) {
-      const payload = action.payload;
-      const members: RoomMember[] = payload.userList ?? payload.user ?? [];
-      const messages: ChatMessage[] = [
-        ...(payload.chatData ?? payload.chatMess ?? []),
-      ].sort((a, b) => a.id - b.id);
-      state.roomHistory[payload.name] = {
-        name: payload.name,
-        own: payload.own,
-        members,
-        messages,
-      };
-      const target = state.userList.find(
-        (item) => item.type === 1 && item.name === payload.name
-      );
-      if (target) target.memberCount = members.length;
-      state.loadingMessages = false;
-      state.error = null;
+      const key = `${action.payload.type}-${action.payload.name}`;
+      const exists = state.pinnedChats.includes(key);
+      state.pinnedChats = exists
+        ? state.pinnedChats.filter((k) => k !== key)
+        : [key, ...state.pinnedChats];
+      savePinnedChats(state.pinnedChats);
     },
     resetChatState() {
-      persistTarget(null);
-      return { ...initialState, currentTarget: null };
+      return {
+        ...initialState,
+        profiles: loadCachedProfiles(),
+        pinnedMessages: loadPinnedMessages(),
+        pinnedChats: loadPinnedChats(),
+      };
     },
   },
 });
@@ -361,13 +339,10 @@ export const {
   setRoomHistory,
   addIncomingMessage,
   setUserOnlineStatus,
-  addRoomMember,
-  setViewAttachmentIndex,
-  setOpenCreateRoom,
-  setOpenJoinRoom,
-  addNewUserToSidebar,
-  setCurrentChatTarget,
-  updateRoomHistory,
+  setUserProfile,
+  togglePinMessage,
+  unpinMessage,
+  togglePinChat,
   resetChatState,
 } = chatSlice.actions;
 

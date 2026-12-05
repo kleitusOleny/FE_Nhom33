@@ -1,6 +1,7 @@
-import { Copy, Forward, Pin, Reply, User } from "lucide-react";
+import { Pin, PinOff, User } from "lucide-react";
 import { AttachmentBubble } from "./AttachmentBubble";
-import { toast } from "@/utils/toast";
+import { LinkPreview } from "./LinkPreview";
+import { extractFirstUrl } from "@/services/linkPreviewService";
 import type { MessageContent, MessagePayloadType } from "@/types/Message";
 import { MARKDOWN_PROSE_CLASS, markdownToHtml } from "@/utils/markdownUtil";
 
@@ -13,14 +14,15 @@ const renderMarkdown = (text: string) => (
 );
 
 interface MessageProps {
+    messageId?: number;
     rawMessage: string;
     isOwner: boolean;
     username: string;
+    avatarUrl?: string;
     time: string;
-    onReply?: () => void;
-    onForward?: () => void;
-    onPin?: () => void;
     isPinned?: boolean;
+    isHighlighted?: boolean;
+    onTogglePin?: () => void;
 }
 
 const extractMessageContent = (rawMessage: string): MessageContent => {
@@ -32,7 +34,11 @@ const extractMessageContent = (rawMessage: string): MessageContent => {
         const parsed = JSON.parse(rawMessage) as Partial<MessageContent> | null;
         if (parsed && typeof parsed === "object") {
             const type: MessagePayloadType =
-                parsed.type === "sticker" || parsed.type === "attachment" ? parsed.type : "chat";
+                parsed.type === "sticker" ||
+                parsed.type === "attachment" ||
+                parsed.type === "profile"
+                    ? parsed.type
+                    : "chat";
             const attachment = Array.isArray(parsed.attachment) ? parsed.attachment : [];
 
             if (parsed.type || parsed.content || attachment.length > 0) {
@@ -44,6 +50,7 @@ const extractMessageContent = (rawMessage: string): MessageContent => {
             }
         }
     } catch {
+        /* Nội dung không phải JSON, hiển thị dạng text */
     }
 
     return { type: "chat", content: String(rawMessage), attachment: [] };
@@ -68,58 +75,60 @@ const formatTime = (time: string) => {
     return date.toLocaleTimeString("vi-VN", options);
 };
 
-const ActionButton = ({
-    label,
-    onClick,
-    children,
-}: {
-    label: string;
-    onClick: () => void;
-    children: React.ReactNode;
-}) => (
-    <button
-        type="button"
-        title={label}
-        aria-label={label}
-        onClick={onClick}
-        className="rounded p-1 text-gray-500 hover:bg-gray-200 hover:text-gray-800 transition-colors"
-    >
-        {children}
-    </button>
-);
-
 export function Message({
+    messageId,
     rawMessage,
     isOwner,
     username,
+    avatarUrl,
     time,
-    onReply,
-    onForward,
-    onPin,
-    isPinned,
+    isPinned = false,
+    isHighlighted = false,
+    onTogglePin,
 }: MessageProps) {
     const contentObj = extractMessageContent(rawMessage);
+    if (contentObj.type === "profile") return null;
     if (!contentObj.content && contentObj.attachment.length === 0) return null;
 
     const formattedTime = formatTime(time);
+    const previewUrl = contentObj.type !== "sticker" ? extractFirstUrl(contentObj.content) : null;
 
-    const handleCopy = async () => {
-        const value = contentObj.content || rawMessage;
-        try {
-            await navigator.clipboard.writeText(value);
-            toast.success("Đã sao chép tin nhắn");
-        } catch {
-            toast.error("Không thể sao chép tin nhắn");
-        }
-    };
+    const pinButton = onTogglePin ? (
+        <button
+            type="button"
+            onClick={onTogglePin}
+            title={isPinned ? "Bỏ ghim tin nhắn" : "Ghim tin nhắn"}
+            className={`self-center shrink-0 p-1.5 rounded-full transition-opacity cursor-pointer ${
+                isPinned
+                    ? "opacity-100 text-amber-500 bg-amber-50 hover:bg-amber-100"
+                    : "opacity-0 group-hover:opacity-100 text-gray-400 hover:text-indigo-600 hover:bg-gray-200/70"
+            }`}
+        >
+            {isPinned ? <PinOff size={14} /> : <Pin size={14} />}
+        </button>
+    ) : null;
 
     return (
-        <div className="w-full group">
-            <div className={`flex gap-1 ${isOwner ? "justify-end" : "justify-start"}`}>
+        <div
+            id={messageId !== undefined ? `msg-${messageId}` : undefined}
+            className={`w-full group rounded-xl transition-colors duration-500 ${
+                isHighlighted ? "bg-amber-100/70 p-1" : ""
+            }`}
+        >
+            <div className={`flex items-end gap-1 ${isOwner ? "justify-end" : "justify-start"}`}>
+                {isOwner && pinButton}
                 {!isOwner && (
-                    <div className="w-10 h-10 my-1 rounded-full border p-2 border-black bg-gray-150 flex justify-center items-center bg-white shrink-0">
-                        <User size={20} />
-                    </div>
+                    avatarUrl ? (
+                        <img
+                            src={avatarUrl}
+                            alt={username}
+                            className="w-10 h-10 my-1 rounded-full object-cover border border-gray-200 shrink-0"
+                        />
+                    ) : (
+                        <div className="w-10 h-10 my-1 rounded-full border p-2 border-black bg-gray-150 flex justify-center items-center bg-white shrink-0">
+                            <User size={20} />
+                        </div>
+                    )
                 )}
                 <div className="max-w-[60%] lg:max-w-[50%]">
                     <div className="overflow-x-auto">
@@ -138,12 +147,10 @@ export function Message({
                                     className="w-32 h-32 object-contain"
                                 />
                                 {formattedTime && (
-                                    <div className="w-full flex justify-end">
-                                        <p className={`${isOwner ? "text-indigo-200" : "text-gray-500"} text-end rounded text-[10px] mt-2`}>
-                                            <span className="w-fit p-1 rounded-lg bg-neutral-300">
-                                                {formattedTime}
-                                            </span>
-                                        </p>
+                                    <div className={`w-full flex ${isOwner ? "justify-end" : "justify-start"} mt-1`}>
+                                        <span className="inline-block px-2 py-0.5 rounded-full bg-gray-400/80 text-white text-[10px] font-medium">
+                                            {formattedTime}
+                                        </span>
                                     </div>
                                 )}
                             </div>
@@ -157,19 +164,26 @@ export function Message({
                                         value={attachment}
                                     />
                                 ))}
-                                {contentObj.type === "attachment" && (contentObj.content || formattedTime) && (
+                                {contentObj.type === "attachment" && contentObj.content ? (
                                     <div className={`w-fit mt-1 p-2 px-3 rounded-2xl shadow-sm ${isOwner ? "bg-indigo-600 text-white" : "bg-white"}`}>
-                                        {contentObj.content && renderMarkdown(contentObj.content)}
+                                        {renderMarkdown(contentObj.content)}
+                                        {previewUrl && <LinkPreview url={previewUrl} isOwner={isOwner} />}
                                         {formattedTime && (
-                                            <div className="w-full flex justify-end">
-                                                <p className={`${isOwner ? "text-indigo-200" : "text-gray-500"} text-end rounded text-[10px] mt-2`}>
-                                                    <span className="w-fit p-1 rounded-lg">
-                                                        {formattedTime}
-                                                    </span>
-                                                </p>
+                                            <div className="w-full flex justify-end mt-1">
+                                                <span className="inline-block px-2 py-0.5 rounded-full bg-gray-400/80 text-white text-[10px] font-medium">
+                                                    {formattedTime}
+                                                </span>
                                             </div>
                                         )}
                                     </div>
+                                ) : (
+                                    contentObj.type === "attachment" && formattedTime && (
+                                        <div className={`w-full flex ${isOwner ? "justify-end" : "justify-start"} mt-1`}>
+                                            <span className="inline-block px-2 py-0.5 rounded-full bg-gray-400/80 text-white text-[10px] font-medium">
+                                                {formattedTime}
+                                            </span>
+                                        </div>
+                                    )
                                 )}
                             </div>
                         )}
@@ -182,6 +196,7 @@ export function Message({
                                     </p>
                                 )}
                                 {renderMarkdown(contentObj.content)}
+                                {previewUrl && <LinkPreview url={previewUrl} isOwner={isOwner} />}
                                 {formattedTime && (
                                     <div className="w-full flex justify-end">
                                         <p className={`${isOwner ? "text-indigo-200" : "text-gray-500"} text-end rounded text-[10px] mt-2`}>
@@ -194,30 +209,8 @@ export function Message({
                             </div>
                         )}
                     </div>
-
-                    <div
-                        className={`mt-0.5 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 ${isOwner ? "justify-end" : "justify-start"}`}
-                    >
-                        {onReply && (
-                            <ActionButton label="Trả lời" onClick={onReply}>
-                                <Reply size={14} />
-                            </ActionButton>
-                        )}
-                        {onForward && (
-                            <ActionButton label="Chuyển tiếp" onClick={onForward}>
-                                <Forward size={14} />
-                            </ActionButton>
-                        )}
-                        {onPin && (
-                            <ActionButton label={isPinned ? "Bỏ ghim" : "Ghim tin nhắn"} onClick={onPin}>
-                                <Pin size={14} className={isPinned ? "text-indigo-600" : ""} fill={isPinned ? "currentColor" : "none"} />
-                            </ActionButton>
-                        )}
-                        <ActionButton label="Sao chép" onClick={() => void handleCopy()}>
-                            <Copy size={14} />
-                        </ActionButton>
-                    </div>
                 </div>
+                {!isOwner && pinButton}
             </div>
         </div>
     );

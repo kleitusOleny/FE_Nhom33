@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { useNavigate } from "react-router-dom";
 import * as Popover from "@radix-ui/react-popover";
-import { Contact, LogOut, Settings, Tag } from "lucide-react";
+import { LogOut, Settings } from "lucide-react";
 import { BsPeopleFill } from "react-icons/bs";
 import Search from "@/components/leftsidebar/Search.tsx";
 import ChatFilterBar from "@/components/leftsidebar/ChatFilterBar.tsx";
@@ -12,43 +11,62 @@ import SettingsModal from "@/components/settings/SettingsModal.tsx";
 import { chatSocketService } from "@/services/chatSocketService";
 import { WebsocketInstance } from "@/socket/WebsocketInstance";
 import { WebSocketEvent } from "@/socket/types/WebSoketMessage";
+import { isProfileMessage } from "@/utils/profileUtil";
 import {
   openOrAddChatTarget,
   setCurrentTarget,
+  togglePinChat,
+  type ChatMessage,
   type ChatTarget,
 } from "@/store/slice/chatSlice";
 import type { AppDispatch, RootState } from "@/store/store";
 
+const formatLastMessage = (
+  message: ChatMessage | undefined,
+  currentUsername: string
+): string => {
+  if (!message?.mes) return "";
+
+  let preview = "";
+  try {
+    const parsed = JSON.parse(message.mes) as {
+      type?: string;
+      content?: string;
+      attachment?: unknown[];
+    } | null;
+    if (parsed && typeof parsed === "object") {
+      if (parsed.type === "sticker") {
+        preview = "[Sticker]";
+      } else if (typeof parsed.content === "string" && parsed.content.trim()) {
+        preview = parsed.content;
+      } else if (Array.isArray(parsed.attachment) && parsed.attachment.length > 0) {
+        preview = "[Tệp đính kèm]";
+      }
+    }
+  } catch {
+    preview = message.mes;
+  }
+
+  preview = preview
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/(\*\*|\*|\+\+)/g, "")
+    .replace(/^#{1,6}\s+|^>\s+/gm, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (!preview) return "";
+  return message.name === currentUsername ? `Bạn: ${preview}` : preview;
+};
+
 export default function LeftSideBar() {
   const dispatch = useDispatch<AppDispatch>();
-  const navigate = useNavigate();
-  const { userList, currentTarget, onlineUsers, loadingUserList } = useSelector(
+  const { userList, currentTarget, onlineUsers, loadingUserList, peopleHistory, profiles, pinnedChats } = useSelector(
     (state: RootState) => state.chat
   );
+  const currentUsername = (localStorage.getItem("username") || "").trim();
 
   const [keyword, setKeyword] = useState("");
-  const [_filterTab, setFilterTab] = useState<"priority" | "pinned">("priority");
-  const [chatTags, setChatTags] = useState<Record<string, string>>(() => {
-    try {
-      return JSON.parse(localStorage.getItem("chat_tags") ?? "{}") as Record<string, string>;
-    } catch {
-      return {};
-    }
-  });
-  const [activeTag, setActiveTag] = useState("all");
-  const [tagMenuOpen, setTagMenuOpen] = useState(false);
-
-  const TAGS = ["Công việc", "Bạn bè", "Gia đình", "Quan trọng"];
-
-  const setChatTag = (chat: ChatTarget, tag: string) => {
-    setChatTags((prev) => {
-      const next = { ...prev };
-      if (tag) next[chat.name] = tag;
-      else delete next[chat.name];
-      localStorage.setItem("chat_tags", JSON.stringify(next));
-      return next;
-    });
-  };
+  const [filterTab, setFilterTab] = useState<"priority" | "pinned">("priority");
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -192,14 +210,19 @@ export default function LeftSideBar() {
     chatSocketService.createRoom(targetName);
   };
 
-  const matchesTag = (chat: ChatTarget) => activeTag === "all" || chatTags[chat.name] === activeTag;
-  const groupChats = userList.filter((chat) => chat.type === 1 && matchesTag(chat));
-  const dmChats = userList.filter(
-    (chat) =>
-      chat.type === 0 &&
-      matchesTag(chat) &&
-      chat.name.toLowerCase().includes(keyword.trim().toLowerCase())
-  );
+  const groupChats = userList.filter((chat) => chat.type === 1);
+  const dmChats = userList
+    .filter((chat) => {
+      if (chat.type !== 0) return false;
+      if (!chat.name.toLowerCase().includes(keyword.trim().toLowerCase())) return false;
+      if (filterTab === "pinned") return pinnedChats.includes(`0-${chat.name}`);
+      return true;
+    })
+    .sort((a, b) => {
+      const aPinned = pinnedChats.includes(`0-${a.name}`) ? 1 : 0;
+      const bPinned = pinnedChats.includes(`0-${b.name}`) ? 1 : 0;
+      return bPinned - aPinned;
+    });
 
   const handleSelectChat = (chat: ChatTarget) => {
     dispatch(setCurrentTarget(chat));
@@ -259,15 +282,6 @@ export default function LeftSideBar() {
           </Popover.Portal>
         </Popover.Root>
 
-        <button
-            type="button"
-            title="Danh bạ"
-            onClick={() => navigate("/contacts")}
-            className="w-11 h-11 rounded-2xl bg-white border border-gray-200 text-indigo-600 flex items-center justify-center shadow-xs shrink-0 hover:bg-indigo-50 transition-colors cursor-pointer"
-        >
-            <Contact size={18} />
-        </button>
-
         <div className="w-8 h-px bg-gray-300 shrink-0" />
 
         {groupChats.length === 0 && !loadingUserList ? (
@@ -288,8 +302,6 @@ export default function LeftSideBar() {
                 key={`1-${chat.name}`}
                 chat={chat}
                 isSelected={isSelected}
-                tag={chatTags[chat.name]}
-                onSetTag={setChatTag}
                 onSelect={handleSelectChat}
               />
             );
@@ -312,38 +324,7 @@ export default function LeftSideBar() {
           </div>
         )}
 
-        <ChatFilterBar
-            onTabChange={(tab) => setFilterTab(tab)}
-            onFilterClick={() => setTagMenuOpen((open) => !open)}
-        />
-
-        {tagMenuOpen && (
-            <div className="border-b border-gray-200 bg-gray-50 px-4 py-2 text-xs">
-                <p className="mb-1 font-semibold text-gray-500">Lọc theo nhãn</p>
-                <div className="flex flex-wrap gap-1">
-                    <button
-                        type="button"
-                        onClick={() => setActiveTag("all")}
-                        className={`rounded-full px-2 py-1 ${activeTag === "all" ? "bg-indigo-600 text-white" : "bg-white text-gray-600 hover:bg-gray-100"}`}
-                    >
-                        Tất cả
-                    </button>
-                    {TAGS.map((tag) => (
-                        <button
-                            key={tag}
-                            type="button"
-                            onClick={() => setActiveTag(tag)}
-                            className={`rounded-full px-2 py-1 ${activeTag === tag ? "bg-indigo-600 text-white" : "bg-white text-gray-600 hover:bg-gray-100"}`}
-                        >
-                            {tag}
-                        </button>
-                    ))}
-                </div>
-                <p className="mt-1 flex items-center gap-1 text-gray-400">
-                    <Tag size={11} /> Gắn nhãn bằng biểu tượng ở mỗi cuộc trò chuyện
-                </p>
-            </div>
-        )}
+        <ChatFilterBar onTabChange={(tab) => setFilterTab(tab)} />
 
         <div className="flex-1 overflow-y-auto divide-y divide-gray-100">
           {loadingUserList && dmChats.length === 0 ? (
@@ -352,13 +333,23 @@ export default function LeftSideBar() {
             </div>
           ) : dmChats.length === 0 ? (
             <div className="p-6 text-center text-xs text-gray-400">
-              Không có cuộc trò chuyện nào
+              {filterTab === "pinned"
+                ? "Chưa có cuộc trò chuyện nào được ghim"
+                : "Không có cuộc trò chuyện nào"}
             </div>
           ) : (
             dmChats.map((chat) => {
               const isSelected =
                 currentTarget?.name === chat.name &&
                 currentTarget?.type === chat.type;
+              const isPinned = pinnedChats.includes(`0-${chat.name}`);
+              const history = peopleHistory[chat.name];
+              const visibleMessages = history?.filter((m) => !isProfileMessage(m.mes));
+              const lastMessage =
+                visibleMessages && visibleMessages.length > 0
+                  ? visibleMessages[visibleMessages.length - 1]
+                  : undefined;
+              const profile = profiles[chat.name];
 
               return (
                 <UserChatItem
@@ -366,9 +357,12 @@ export default function LeftSideBar() {
                   chat={chat}
                   isSelected={isSelected}
                   isOnline={Boolean(onlineUsers[chat.name])}
-                  tag={chatTags[chat.name]}
-                  onSetTag={setChatTag}
+                  isPinned={isPinned}
+                  avatarUrl={profile?.avatar}
+                  displayName={profile?.displayName}
+                  lastMessageText={formatLastMessage(lastMessage, currentUsername)}
                   onSelect={handleSelectChat}
+                  onTogglePin={() => dispatch(togglePinChat({ name: chat.name, type: 0 }))}
                 />
               );
             })

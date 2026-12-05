@@ -1,141 +1,125 @@
-import { Bold, Heading, Italic, Link, List, ListOrdered, Palette, TextQuote, Underline } from "lucide-react";
+import { Bold, Heading, Italic, Link, List, ListOrdered, TextQuote, Underline } from "lucide-react";
 import { useCallback, useEffect, useState, type RefObject } from "react";
 
 export function ChatToolBar({
     inputRef,
     onInsert,
 }: {
-    inputRef: RefObject<HTMLTextAreaElement | null>;
+    inputRef: RefObject<HTMLDivElement | null>;
     onInsert?: () => void;
 }) {
     const [active, setActive] = useState<Record<string, boolean>>({});
-    const [colorOpen, setColorOpen] = useState(false);
 
-    const COLOR_OPTIONS = [
-        { key: "red", label: "Đỏ", value: "#dc2626" },
-        { key: "green", label: "Xanh lá", value: "#16a34a" },
-        { key: "blue", label: "Xanh dương", value: "#2563eb" },
-        { key: "yellow", label: "Vàng", value: "#ca8a04" },
-        { key: "purple", label: "Tím", value: "#9333ea" },
-        { key: "orange", label: "Cam", value: "#ea580c" },
-    ];
+    const isInsideTag = useCallback((tagNames: string[]) => {
+        const el = inputRef.current;
+        const sel = window.getSelection();
+        if (!el || !sel || !sel.anchorNode || !el.contains(sel.anchorNode)) return false;
+
+        let cur: Node | null = sel.anchorNode;
+        while (cur && cur !== el) {
+            if (cur.nodeType === Node.ELEMENT_NODE && tagNames.includes((cur as HTMLElement).tagName)) {
+                return true;
+            }
+            cur = cur.parentNode;
+        }
+        return false;
+    }, [inputRef]);
 
     const syncActive = useCallback(() => {
         const el = inputRef.current;
-        if (!el) return;
-        const pos = el.selectionStart ?? 0;
-        const before = el.value.slice(0, pos);
-        const after = el.value.slice(pos);
-        const lineStart = el.value.lastIndexOf("\n", pos - 1) + 1;
-        const lineEndIdx = el.value.indexOf("\n", pos);
-        const line = el.value.slice(lineStart, lineEndIdx === -1 ? el.value.length : lineEndIdx);
+        const sel = window.getSelection();
+        if (!el || !sel || !sel.anchorNode || !el.contains(sel.anchorNode)) {
+            setActive({});
+            return;
+        }
 
         setActive({
-            heading: /^#{1,6}\s/.test(line),
-            bold: after.startsWith("**") && before.lastIndexOf("**") !== -1,
-            italic: after.startsWith("*") && !after.startsWith("**") && before.lastIndexOf("*") > before.lastIndexOf("**"),
-            underline: after.startsWith("++") && before.lastIndexOf("++") !== -1,
-            quote: /^>\s/.test(line),
-            list: /^-\s/.test(line),
-            ordered: /^\d+\.\s/.test(line),
+            heading: isInsideTag(["H1", "H2", "H3", "H4", "H5", "H6"]),
+            bold: document.queryCommandState("bold"),
+            italic: document.queryCommandState("italic"),
+            underline: document.queryCommandState("underline"),
+            quote: isInsideTag(["BLOCKQUOTE"]),
+            list: document.queryCommandState("insertUnorderedList"),
+            ordered: document.queryCommandState("insertOrderedList"),
         });
-    }, [inputRef]);
+    }, [inputRef, isInsideTag]);
 
     useEffect(() => {
         const el = inputRef.current;
         if (!el) return;
         const events = ["keyup", "mouseup", "input", "focus"] as const;
         events.forEach((evt) => el.addEventListener(evt, syncActive));
-        return () => events.forEach((evt) => el.removeEventListener(evt, syncActive));
+        document.addEventListener("selectionchange", syncActive);
+        return () => {
+            events.forEach((evt) => el.removeEventListener(evt, syncActive));
+            document.removeEventListener("selectionchange", syncActive);
+        };
     }, [inputRef, syncActive]);
 
-    const insertAtCursor = (element: HTMLTextAreaElement, start: string, end: string = "") => {
-        const startIdx = element.selectionStart ?? 0;
-        const endIdx = element.selectionEnd ?? 0;
-        const before = element.value.substring(0, startIdx);
-        const selected = element.value.substring(startIdx, endIdx);
-        const after = element.value.substring(endIdx);
-
-
-        if (startIdx < endIdx && end) {
-            if (selected.startsWith(start) && selected.endsWith(end) && selected.length >= start.length + end.length) {
-                const unwrapped = selected.slice(start.length, selected.length - end.length);
-                element.value = before + unwrapped + after;
-                element.focus();
-                element.setSelectionRange(startIdx, startIdx + unwrapped.length);
-            } else {
-                element.value = before + start + selected + end + after;
-                element.focus();
-                element.setSelectionRange(startIdx + start.length, endIdx + start.length);
-            }
-            onInsert?.();
-            syncActive();
-            return;
+    const ensureEditorFocus = () => {
+        const el = inputRef.current;
+        if (!el) return null;
+        el.focus();
+        const sel = window.getSelection();
+        if (sel && (!sel.anchorNode || !el.contains(sel.anchorNode))) {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            range.collapse(false);
+            sel.removeAllRanges();
+            sel.addRange(range);
         }
+        return el;
+    };
 
-        if (startIdx === endIdx && end && after.startsWith(end)) {
-            element.focus();
-            element.setSelectionRange(startIdx + end.length, startIdx + end.length);
-            syncActive();
-            return;
-        }
-
-        element.value = before + start + selected + end + after;
-        element.focus();
-        const newPos = startIdx + start.length;
-        element.setSelectionRange(newPos, newPos);
+    const exec = (command: string, value?: string) => {
+        if (!ensureEditorFocus()) return;
+        document.execCommand(command, false, value);
         onInsert?.();
         syncActive();
     };
 
-    const handleFeature = (start: string, end: string = "") => {
-        if (inputRef?.current) insertAtCursor(inputRef.current, start, end);
+    const toggleBlock = (tagNames: string[], targetTag: string) => {
+        if (!ensureEditorFocus()) return;
+        const nextTag = isInsideTag(tagNames) ? "P" : targetTag;
+        document.execCommand("formatBlock", false, nextTag);
+        onInsert?.();
+        syncActive();
     };
 
-    const handleColor = (color: string) => {
-        if (!inputRef?.current) return;
-        insertAtCursor(inputRef.current, `[[${color}]]`, `[[/${color}]]`);
-    };
+    const handleLink = () => {
+        const el = ensureEditorFocus();
+        if (!el) return;
 
-    const handleLine = (prefix: string) => {
-        if (!inputRef?.current) return;
-        const element = inputRef.current;
-        const startIdx = element.selectionStart ?? 0;
-        const endIdx = element.selectionEnd ?? 0;
+        const sel = window.getSelection();
+        const selectedText = sel?.toString() ?? "";
+        document.execCommand("insertText", false, `[${selectedText}](url)`);
 
-        if (startIdx < endIdx) {
-            const lineStart = element.value.lastIndexOf("\n", startIdx - 1) + 1;
-            const rawEnd = element.value.indexOf("\n", endIdx);
-            const lineEnd = rawEnd === -1 ? element.value.length : rawEnd;
-            const formatted = element.value
-                .slice(lineStart, lineEnd)
-                .split("\n")
-                .map((line, i) => (prefix === "1. " ? `${i + 1}. ${line.replace(/^\d+\.\s/, "")}` : line.startsWith(prefix) ? line.slice(prefix.length) : `${prefix}${line}`))
-                .join("\n");
-            element.value = element.value.slice(0, lineStart) + formatted + element.value.slice(lineEnd);
-            element.focus();
-            element.setSelectionRange(lineStart, lineStart + formatted.length);
-            onInsert?.();
-            syncActive();
-            return;
+        if (!selectedText && sel && sel.rangeCount > 0) {
+            const range = sel.getRangeAt(0);
+            if (range.startContainer.nodeType === Node.TEXT_NODE) {
+                const offset = Math.max(0, range.startOffset - 6);
+                range.setStart(range.startContainer, offset);
+                range.collapse(true);
+                sel.removeAllRanges();
+                sel.addRange(range);
+            }
         }
-
-        const isStartOfLine = startIdx === 0 || element.value[startIdx - 1] === "\n";
-        insertAtCursor(element, isStartOfLine ? prefix : `\n${prefix}`, "");
+        onInsert?.();
+        syncActive();
     };
 
     const decorationFeature = [
-        { key: "heading", name: "Tiêu đề", onClick: () => handleLine("### "), Icon: Heading },
-        { key: "bold", name: "Chữ đậm", onClick: () => handleFeature("**", "**"), Icon: Bold },
-        { key: "italic", name: "Chữ nghiêng", onClick: () => handleFeature("*", "*"), Icon: Italic },
-        { key: "underline", name: "Chữ gạch chân", onClick: () => handleFeature("++", "++"), Icon: Underline },
-        { key: "quote", name: "Trích dẫn", onClick: () => handleLine("> "), Icon: TextQuote },
-        { key: "link", name: "Link", onClick: () => handleFeature("[", "](url)"), Icon: Link },
+        { key: "heading", name: "Tiêu đề", onClick: () => toggleBlock(["H1", "H2", "H3", "H4", "H5", "H6"], "H3"), Icon: Heading },
+        { key: "bold", name: "Chữ đậm", onClick: () => exec("bold"), Icon: Bold },
+        { key: "italic", name: "Chữ nghiêng", onClick: () => exec("italic"), Icon: Italic },
+        { key: "underline", name: "Chữ gạch chân", onClick: () => exec("underline"), Icon: Underline },
+        { key: "quote", name: "Trích dẫn", onClick: () => toggleBlock(["BLOCKQUOTE"], "BLOCKQUOTE"), Icon: TextQuote },
+        { key: "link", name: "Link", onClick: handleLink, Icon: Link },
     ];
 
     const listAndTaskFeature = [
-        { key: "list", name: "Danh sách", onClick: () => handleLine("- "), Icon: List },
-        { key: "ordered", name: "Danh sách đánh số", onClick: () => handleLine("1. "), Icon: ListOrdered },
+        { key: "list", name: "Danh sách", onClick: () => exec("insertUnorderedList"), Icon: List },
+        { key: "ordered", name: "Danh sách đánh số", onClick: () => exec("insertOrderedList"), Icon: ListOrdered },
     ];
 
     return (
@@ -161,35 +145,6 @@ export function ChatToolBar({
                     />
                 </div>
             ))}
-            <div className="relative ml-1">
-                <button
-                    type="button"
-                    title="Màu chữ"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => setColorOpen((open) => !open)}
-                    className={`rounded p-1.5 transition-colors cursor-pointer ${colorOpen ? "bg-blue-100 text-blue-600" : "text-gray-700 hover:bg-gray-100 hover:text-gray-900"}`}
-                >
-                    <Palette size={"1.5rem"} />
-                </button>
-                {colorOpen && (
-                    <div className="absolute bottom-full left-0 z-30 mb-2 grid grid-cols-3 gap-1 rounded-lg border border-gray-200 bg-white p-2 shadow-lg">
-                        {COLOR_OPTIONS.map((color) => (
-                            <button
-                                key={color.key}
-                                type="button"
-                                title={color.label}
-                                onMouseDown={(e) => e.preventDefault()}
-                                onClick={() => {
-                                    handleColor(color.key);
-                                    setColorOpen(false);
-                                }}
-                                className="h-6 w-6 rounded-full border border-white shadow-sm hover:scale-110 transition-transform"
-                                style={{ backgroundColor: color.value }}
-                            />
-                        ))}
-                    </div>
-                )}
-            </div>
         </div>
     );
 }

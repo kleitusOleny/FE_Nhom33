@@ -2,15 +2,16 @@ import {useEffect, useMemo, useRef, useState} from "react";
 import {useDispatch, useSelector} from "react-redux";
 import UserChatInfo from "./rightsidebar/UserChatInfo.tsx";
 import GroupChatInfo from "./rightsidebar/GroupChatInfo.tsx";
-import type {SharedFile} from "./rightsidebar/SharedSections.tsx";
+import type {SharedFile, SharedLink} from "./rightsidebar/SharedSections.tsx";
 import {WebsocketInstance} from "@/socket/WebsocketInstance";
 import {WebSocketEvent} from "@/socket/types/WebSoketMessage";
 import {chatSocketService} from "@/services/chatSocketService";
+import {extractFirstUrl} from "@/services/linkPreviewService";
 import {getAttachmentKind, getFileNameFromUrl} from "@/services/storageService";
-import {addRoomMember, removeChatTarget, type ChatMessage} from "@/store/slice/chatSlice";
-import { toast } from "@/utils/toast";
+import {removeChatTarget, togglePinChat, unpinMessage, type ChatMessage} from "@/store/slice/chatSlice";
 import type {AppDispatch, RootState} from "@/store/store";
 import {DateUtil} from "@/utils/DateUtil";
+import {isProfileMessage} from "@/utils/profileUtil";
 
 interface ParsedAttachment {
     url: string;
@@ -18,49 +19,61 @@ interface ParsedAttachment {
     kind?: "image" | "video" | "file";
 }
 
-function extractAttachmentsFromMessages(messages: ChatMessage[]) {
+function extractSharedFromMessages(messages: ChatMessage[]) {
     const media: string[] = [];
     const files: SharedFile[] = [];
+    const links: SharedLink[] = [];
 
     messages.forEach((msg) => {
-        if (!msg.mes) return;
+        if (!msg.mes || isProfileMessage(msg.mes)) return;
+        const dateLabel = DateUtil.formatChatTime(msg.createAt);
+        let textContent = msg.mes;
+        let isSticker = false;
+
         try {
             const parsed = JSON.parse(msg.mes) as {
-                type?: string; attachment?: Array<string | ParsedAttachment>;
+                type?: string;
+                content?: string;
+                attachment?: Array<string | ParsedAttachment>;
             };
-            if (parsed?.type !== "attachment" || !Array.isArray(parsed.attachment)) {
-                return;
+            isSticker = parsed?.type === "sticker";
+            textContent = typeof parsed?.content === "string" ? parsed.content : "";
+
+            if (parsed?.type === "attachment" && Array.isArray(parsed.attachment)) {
+                parsed.attachment.forEach((item) => {
+                    const url = typeof item === "string" ? item : item?.url;
+                    if (!url) return;
+
+                    const kind = typeof item === "object" && item?.kind ? item.kind : getAttachmentKind(url);
+
+                    if (kind === "image" || kind === "video") {
+                        media.push(url);
+                    } else {
+                        const name = (typeof item === "object" && item?.name) || getFileNameFromUrl(url);
+                        files.push({name, url, date: dateLabel});
+                    }
+                });
             }
-
-            const dateLabel = DateUtil.formatChatTime(msg.createAt);
-            parsed.attachment.forEach((item) => {
-                const url = typeof item === "string" ? item : item?.url;
-                if (!url) return;
-
-                const kind = typeof item === "object" && item?.kind ? item.kind : getAttachmentKind(url);
-
-                if (kind === "image" || kind === "video") {
-                    media.push(url);
-                } else {
-                    const name = (typeof item === "object" && item?.name) || getFileNameFromUrl(url);
-                    files.push({name, url, date: dateLabel});
-                }
-            });
         } catch {
+            // Plain text message
+        }
 
+        if (!isSticker && textContent) {
+            const url = extractFirstUrl(textContent);
+            if (url) {
+                links.push({url, date: dateLabel});
+            }
         }
     });
 
-    return {media: media.reverse(), files: files.reverse()};
+    return {media: media.reverse(), files: files.reverse(), links: links.reverse()};
 }
 
 export default function RightSideBar() {
     const dispatch = useDispatch<AppDispatch>();
-    const {currentTarget, roomHistory, peopleHistory, onlineUsers} = useSelector((state: RootState) => state.chat);
+    const {currentTarget, roomHistory, peopleHistory, onlineUsers, profiles, pinnedMessages, pinnedChats} = useSelector((state: RootState) => state.chat);
 
     const [leaveError, setLeaveError] = useState<string | null>(null);
-    const [showAddMember, setShowAddMember] = useState(false);
-    const [memberName, setMemberName] = useState("");
     const pendingLeaveRoomRef = useRef("");
 
     useEffect(() => {
@@ -92,7 +105,7 @@ export default function RightSideBar() {
         return isGroup ? roomHistory[currentTarget.name]?.messages ?? [] : peopleHistory[currentTarget.name] ?? [];
     }, [currentTarget, isGroup, peopleHistory, roomHistory]);
 
-    const {media, files} = useMemo(() => extractAttachmentsFromMessages(conversationMessages), [conversationMessages]);
+    const {media, files, links} = useMemo(() => extractSharedFromMessages(conversationMessages), [conversationMessages]);
 
     if (!currentTarget) {
         return (<aside
@@ -102,8 +115,23 @@ export default function RightSideBar() {
     }
 
     const groupMembers = roomInfo?.members.map((m) => ({
-        name: m.name, role: roomInfo.own === m.name ? "Trưởng nhóm" : "Thành viên", isLeader: roomInfo.own === m.name,
+        name: m.name,
+        displayName: profiles[m.name]?.displayName,
+        avatarUrl: profiles[m.name]?.avatar,
+        role: roomInfo.own === m.name ? "Trưởng nhóm" : "Thành viên",
+        isLeader: roomInfo.own === m.name,
     })) ?? [];
+
+    const targetProfile = !isGroup ? profiles[currentTarget.name] : undefined;
+    const convKey = `${currentTarget.type}-${currentTarget.name}`;
+    const pinned = pinnedMessages[convKey] ?? [];
+    const isPinnedChat = pinnedChats.includes(convKey);
+    const handleTogglePinChat = () => {
+        dispatch(togglePinChat({name: currentTarget.name, type: currentTarget.type}));
+    };
+    const handleUnpin = (messageId: number) => {
+        dispatch(unpinMessage({key: convKey, messageId}));
+    };
 
     const isActive = isGroup ? true : (onlineUsers[currentTarget.name] ?? false);
 
@@ -113,67 +141,37 @@ export default function RightSideBar() {
         chatSocketService.leaveRoom(currentTarget.name);
     };
 
-    const handleAddMember = () => {
-        const name = memberName.trim();
-        if (!name) return;
-        if (roomInfo?.members.some((m) => m.name.toLowerCase() === name.toLowerCase())) {
-            toast.warning("Thành viên này đã có trong nhóm");
-            return;
-        }
-        dispatch(addRoomMember({
-            roomName: currentTarget.name,
-            member: { id: Date.now(), name },
-        }));
-        setMemberName("");
-        setShowAddMember(false);
-        toast.info(`Đã thêm ${name} vào danh sách nhóm (chỉ lưu trên phiên này).`);
-    };
-
     return (<aside
             className="w-80 h-full flex flex-col bg-white text-gray-800 select-none overflow-hidden border-l border-gray-200">
             <div className="h-16 px-4 border-b border-gray-200 flex items-center justify-between shrink-0 bg-white">
                 <h3 className="font-bold text-gray-800 text-base">Thông tin hội thoại</h3>
             </div>
 
-            {isGroup && (
-                <div className="border-b border-gray-100 px-4 py-2">
-                    {showAddMember ? (
-                        <div className="flex items-center gap-1">
-                            <input
-                                autoFocus
-                                value={memberName}
-                                onChange={(event) => setMemberName(event.target.value)}
-                                onKeyDown={(event) => { if (event.key === "Enter") handleAddMember(); }}
-                                placeholder="Tên thành viên..."
-                                className="min-w-0 flex-1 rounded border border-gray-200 px-2 py-1 text-sm outline-none focus:border-indigo-400"
-                            />
-                            <button type="button" onClick={handleAddMember} className="rounded bg-indigo-600 px-2 py-1 text-xs text-white">Thêm</button>
-                            <button type="button" onClick={() => setShowAddMember(false)} className="text-xs text-gray-500">Hủy</button>
-                        </div>
-                    ) : (
-                        <button
-                            type="button"
-                            onClick={() => setShowAddMember(true)}
-                            className="w-full rounded-lg px-2 py-1.5 text-left text-sm text-indigo-600 hover:bg-indigo-50"
-                        >
-                            + Thêm thành viên
-                        </button>
-                    )}
-                </div>
-            )}
-
             {isGroup ? (<GroupChatInfo
                     groupName={currentTarget.name}
                     members={groupMembers}
                     media={media}
                     files={files}
+                    links={links}
+                    pinned={pinned}
+                    isPinnedChat={isPinnedChat}
+                    onTogglePinChat={handleTogglePinChat}
+                    onUnpin={handleUnpin}
                     isActive={isActive}
                     onLeaveGroup={handleLeaveGroup}
                     leaveError={leaveError}
                 />) : (<UserChatInfo
                     name={currentTarget.name}
+                    displayName={targetProfile?.displayName}
+                    avatarUrl={targetProfile?.avatar}
+                    bio={targetProfile?.bio}
                     media={media}
                     files={files}
+                    links={links}
+                    pinned={pinned}
+                    isPinnedChat={isPinnedChat}
+                    onTogglePinChat={handleTogglePinChat}
+                    onUnpin={handleUnpin}
                     isActive={isActive}
                 />)}
         </aside>);
