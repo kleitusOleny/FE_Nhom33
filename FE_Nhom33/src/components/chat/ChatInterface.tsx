@@ -2,8 +2,16 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, ClipboardEvent, KeyboardEvent } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { togglePinMessage, unpinMessage } from "@/store/slice/chatSlice";
+import {
+    conversationKey,
+    markRead,
+    toggleMuteConversation,
+} from "@/store/slice/unreadSlice";
+import { toast } from "@/utils/toast";
 import type { AppDispatch, RootState } from "@/store/store";
 import {
+    Bell,
+    BellOff,
     ChevronDown,
     ChevronUp,
     CornerUpLeft,
@@ -153,6 +161,15 @@ export function ChatInterface({
     const convKey = currentTarget ? `${currentTarget.type}-${currentTarget.name}` : "";
     const pinnedList = convKey ? (pinnedMap[convKey] ?? []) : [];
     const messageImageUrls = useMemo(() => collectImageUrls(messages), [messages]);
+    const isMuted = useSelector((state: RootState) =>
+        state.unread.muted.includes(conversationKey(currentTarget?.type ?? 0, currentTarget?.name ?? ""))
+    );
+
+    // Đánh dấu đã đọc mỗi khi mở hội thoại hoặc có tin mới
+    useEffect(() => {
+        if (!currentTarget) return;
+        dispatch(markRead({ key: conversationKey(currentTarget.type, currentTarget.name) }));
+    }, [currentTarget, messages.length, dispatch]);
 
     const scrollToMessage = (messageId: number) => {
         const el = document.getElementById(`msg-${messageId}`);
@@ -307,6 +324,7 @@ export function ChatInterface({
         sendingRef.current = true;
         try {
             setUploadError("");
+
             let attachments: AttachmentValue[] = [];
 
             if (pendingFiles.length > 0) {
@@ -431,6 +449,29 @@ export function ChatInterface({
                         className={`rounded p-2 cursor-pointer hover:text-neutral-500 dark:hover:text-neutral-400 ${searchOpen ? "bg-indigo-200 text-indigo-700" : ""}`}
                     >
                         <Search size="1.5rem" />
+                    </button>
+                    <button
+                        type="button"
+                        title={isMuted ? "Bật thông báo cho hội thoại" : "Tắt thông báo hội thoại"}
+                        aria-label={isMuted ? "Bật thông báo" : "Tắt thông báo"}
+                        onClick={() => {
+                            if (!currentTarget) return;
+                            dispatch(
+                                toggleMuteConversation(
+                                    conversationKey(currentTarget.type, currentTarget.name)
+                                )
+                            );
+                            toast.info(
+                                isMuted
+                                    ? "Đã bật thông báo cho hội thoại này"
+                                    : "Đã tắt thông báo cho hội thoại này"
+                            );
+                        }}
+                        className={`rounded p-2 cursor-pointer hover:text-neutral-500 dark:hover:text-neutral-400 ${
+                            isMuted ? "text-red-500" : ""
+                        }`}
+                    >
+                        {isMuted ? <BellOff size="1.5rem" /> : <Bell size="1.5rem" />}
                     </button>
                     <PanelRight
                         size="2.25rem"

@@ -3,12 +3,14 @@ import { useDispatch, useSelector } from "react-redux";
 import authReducer from "./slice/authSlice.ts";
 import chatReducer from "./slice/chatSlice.ts";
 import socketReducer from "@/redux/slices/socketSlice.ts";
+import unreadReducer from "./slice/unreadSlice.ts";
 
 export const store = configureStore({
     reducer: {
         auth: authReducer,
         chat: chatReducer,
         socket: socketReducer,
+        unread: unreadReducer,
     },
 })
 

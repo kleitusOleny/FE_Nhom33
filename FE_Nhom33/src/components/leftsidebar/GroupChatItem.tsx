@@ -5,6 +5,7 @@ interface GroupChatItemProps {
   chat: ChatTarget;
   isSelected: boolean;
   tag?: string;
+  unreadCount?: number;
   onSetTag?: (chat: ChatTarget, tag: string) => void;
   onSelect: (chat: ChatTarget) => void;
 }
@@ -13,6 +14,7 @@ export default function GroupChatItem({
   chat,
   isSelected,
   tag,
+  unreadCount = 0,
   onSetTag,
   onSelect,
 }: GroupChatItemProps) {
@@ -37,6 +39,14 @@ export default function GroupChatItem({
         <span className="absolute -bottom-0.5 -right-0.5 w-4 h-4 bg-white border border-gray-200 rounded-full flex items-center justify-center text-indigo-600 shadow-xs">
           <BsPeopleFill size={9} />
         </span>
+        {unreadCount > 0 && (
+          <span
+            aria-label={`${unreadCount} tin nhắn chưa đọc`}
+            className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center"
+          >
+            {unreadCount > 9 ? "9+" : unreadCount}
+          </span>
+        )}
       </button>
       <select
         aria-label={`Gắn nhãn nhóm ${chat.name}`}

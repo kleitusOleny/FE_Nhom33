@@ -6,6 +6,12 @@ import { WebSocketEvent } from "@/socket/types/WebSoketMessage";
 import { chatSocketService } from "@/services/chatSocketService";
 import { logout } from "@/store/slice/authSlice";
 import { toast } from "@/utils/toast";
+import { playNotificationSound } from "@/utils/notificationSound";
+import {
+  conversationKey,
+  isConversationMuted,
+  isNotificationSoundEnabled,
+} from "@/store/slice/unreadSlice";
 import {
   addIncomingMessage, resetChatState, setChatError, setCurrentTarget, setPeopleHistory, setRoomHistory, setUserList, setUserOnlineStatus,
   type ChatMessage, type ChatTarget,
@@ -185,6 +191,17 @@ export function useChatSocket(enabled: boolean) {
             );
             if (raw.name && raw.name !== myUsername) {
               toast.info(`Tin nhắn mới từ ${raw.name}`);
+
+              const key = conversationKey(msgType, targetName);
+              const isActiveConversation =
+                currentTargetRef.current?.name === targetName &&
+                currentTargetRef.current?.type === msgType;
+              const shouldPlay =
+                isNotificationSoundEnabled() &&
+                !isConversationMuted(key) &&
+                (document.hidden || !isActiveConversation);
+
+              if (shouldPlay) playNotificationSound();
             }
           }
         } else {
