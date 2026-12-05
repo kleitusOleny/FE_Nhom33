@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { PinnedMessage } from "@/store/slice/chatSlice";
+import { openImageViewer } from "@/utils/imageViewer";
 import { QuickActions, MediaSection, FilesSection, LinksSection, PinnedSection, PrivacySection, type SharedFile, type SharedLink } from "./SharedSections.tsx";
 
 interface UserChatInfoProps {
@@ -40,7 +41,8 @@ export default function UserChatInfo({
                         <img
                             src={avatarUrl}
                             alt={label}
-                            className="w-20 h-20 rounded-full object-cover border border-gray-200 shadow-md"
+                            onClick={() => openImageViewer([avatarUrl], 0)}
+                            className="w-20 h-20 rounded-full object-cover border border-gray-200 shadow-md cursor-zoom-in"
                         />
                     ) : (
                         <div className="w-20 h-20 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-500 text-white flex items-center justify-center font-bold text-2xl shadow-md">

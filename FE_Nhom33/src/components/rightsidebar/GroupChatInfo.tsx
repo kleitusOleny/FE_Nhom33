@@ -8,6 +8,7 @@ import {
   LinksSection,
   PinnedSection,
   PrivacySection,
+  InviteLinkSection,
   type SharedFile,
   type SharedLink,
 } from "./SharedSections.tsx";
@@ -154,6 +155,7 @@ export default function GroupChatInfo({
       </div>
 
       <MediaSection media={media} />
+      <InviteLinkSection roomName={groupName} />
       <FilesSection files={files} />
       <LinksSection links={links} />
       <PrivacySection

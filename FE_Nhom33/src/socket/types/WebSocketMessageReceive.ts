@@ -6,7 +6,7 @@ import {
     ReceiveMsgLoginPayload,
     ReceiveMsgReLoginPayload,
     ReceiveMsgRoomManagementPayload,
-    ReceiveMsgSendChatPayload, ReceiveOutRoomPayload, ReceiveCheckUserOnlinePayload, ReceiveCheckUserExistPayload
+    ReceiveMsgSendChatPayload, ReceiveOutRoomPayload, ReceiveUserStatusPayload
 } from "./WebsocketReceivePayload"
 import type {WebSocketEvent} from "./WebSoketMessage"
 
@@ -40,8 +40,10 @@ export interface WsReceiveMsgPayloadMap {
     [WebSocketEvent.CHECK_USER]: ReceiveMsgCheckUserPayload,
     [WebSocketEvent.GET_USER_LIST]: ReceiveMsgGetUserListPayload[],
     [WebSocketEvent.OUT_ROOM]: ReceiveOutRoomPayload,
-    [WebSocketEvent.CHECK_USER_ONLINE]: ReceiveCheckUserOnlinePayload,
-    [WebSocketEvent.CHECK_USER_EXIST]: ReceiveCheckUserExistPayload
+    [WebSocketEvent.CHECK_USER_ONLINE]: ReceiveUserStatusPayload,
+    [WebSocketEvent.CHECK_USER_EXIST]: ReceiveUserStatusPayload,
+    [WebSocketEvent.CHECK_USER_ONLINE_REQUEST]: ReceiveUserStatusPayload,
+    [WebSocketEvent.CHECK_USER_EXIST_REQUEST]: ReceiveUserStatusPayload
 }
 
 export type WsReceiveMessage<K extends keyof WsReceiveMsgPayloadMap> = WsEventResponse<K, WsReceiveMsgPayloadMap[K]>

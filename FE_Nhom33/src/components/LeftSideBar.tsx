@@ -19,6 +19,8 @@ import {
   type ChatMessage,
   type ChatTarget,
 } from "@/store/slice/chatSlice";
+import { conversationKey } from "@/store/slice/unreadSlice";
+import { countUnreadMessages } from "@/utils/unreadUtil";
 import type { AppDispatch, RootState } from "@/store/store";
 
 const formatLastMessage = (
@@ -60,9 +62,10 @@ const formatLastMessage = (
 
 export default function LeftSideBar() {
   const dispatch = useDispatch<AppDispatch>();
-  const { userList, currentTarget, onlineUsers, loadingUserList, peopleHistory, profiles, pinnedChats } = useSelector(
+  const { userList, currentTarget, onlineUsers, loadingUserList, peopleHistory, roomHistory, profiles, pinnedChats } = useSelector(
     (state: RootState) => state.chat
   );
+  const unreadLastRead = useSelector((state: RootState) => state.unread.lastRead);
   const currentUsername = (localStorage.getItem("username") || "").trim();
 
   const [keyword, setKeyword] = useState("");
@@ -237,6 +240,23 @@ export default function LeftSideBar() {
     }
   };
 
+  useEffect(() => {
+    const totalUnread = userList.reduce((total, chat) => {
+      const conversationMessages =
+        chat.type === 1 ? roomHistory[chat.name]?.messages : peopleHistory[chat.name];
+      return (
+        total +
+        countUnreadMessages(
+          conversationMessages,
+          unreadLastRead[conversationKey(chat.type, chat.name)],
+          currentUsername
+        )
+      );
+    }, 0);
+
+    document.title = totalUnread > 0 ? `(${totalUnread}) LongChat` : "LongChat";
+  }, [userList, peopleHistory, roomHistory, unreadLastRead, currentUsername]);
+
   return (
     <aside className="w-full h-full flex flex-row bg-white select-none">
       {/* Left rail: account menu + active group chats */}
@@ -302,6 +322,11 @@ export default function LeftSideBar() {
                 key={`1-${chat.name}`}
                 chat={chat}
                 isSelected={isSelected}
+                unreadCount={countUnreadMessages(
+                  roomHistory[chat.name]?.messages,
+                  unreadLastRead[conversationKey(1, chat.name)],
+                  currentUsername
+                )}
                 onSelect={handleSelectChat}
               />
             );
@@ -361,6 +386,11 @@ export default function LeftSideBar() {
                   avatarUrl={profile?.avatar}
                   displayName={profile?.displayName}
                   lastMessageText={formatLastMessage(lastMessage, currentUsername)}
+                  unreadCount={countUnreadMessages(
+                    history,
+                    unreadLastRead[conversationKey(0, chat.name)],
+                    currentUsername
+                  )}
                   onSelect={handleSelectChat}
                   onTogglePin={() => dispatch(togglePinChat({ name: chat.name, type: 0 }))}
                 />

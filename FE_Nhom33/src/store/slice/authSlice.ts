@@ -53,6 +53,7 @@ const authSlice = createSlice({
             state.error = null;
             localStorage.removeItem("username");
             localStorage.removeItem("re_login_code");
+            localStorage.removeItem("current_chat_target");
         },
     },
 });

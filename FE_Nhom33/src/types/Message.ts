@@ -15,10 +15,17 @@ export interface MessageAttachment {
 }
 export type AttachmentValue = string | MessageAttachment;
 
+export interface ReplyReference {
+    id: number;
+    name: string;
+    preview: string;
+}
+
 export interface MessageContent {
     type: MessagePayloadType;
     content: string;
     attachment: AttachmentValue[];
     profile?: UserProfile;
     senderProfile?: UserProfile;
+    replyTo?: ReplyReference;
 }

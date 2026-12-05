@@ -123,7 +123,6 @@ export default function StickerPicker({
         try {
             localStorage.setItem(STORAGE_KEY, JSON.stringify(nextHistory));
         } catch {
-            /* LocalStorage không khả dụng */
         }
         onSelect(src);
         onClose();

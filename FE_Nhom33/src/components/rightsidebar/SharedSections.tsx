@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { PinnedMessage } from "@/store/slice/chatSlice";
 import { DateUtil } from "@/utils/DateUtil";
 import { formatMessagePreview } from "@/utils/markdownUtil";
+import { openImageViewer } from "@/utils/imageViewer";
 import {
   BsBell,
   BsSearch,
@@ -15,6 +16,8 @@ import {
   BsTrash,
   BsBoxArrowRight,
   BsShieldX,
+  BsClipboard,
+  BsShare,
 } from "react-icons/bs";
 
 export function QuickActions({
@@ -123,19 +126,19 @@ export function MediaSection({ media = [] }: { media?: string[] }) {
         ) : (
           <div className="mt-3 grid grid-cols-3 gap-1.5">
             {media.map((url, idx) => (
-              <a
+              <button
                 key={`${url}-${idx}`}
-                href={url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="block aspect-square overflow-hidden rounded-md border border-gray-200 hover:opacity-90 transition"
+                type="button"
+                onClick={() => openImageViewer(media, idx)}
+                title="Xem ảnh/video"
+                className="block aspect-square overflow-hidden rounded-md border border-gray-200 hover:opacity-90 transition cursor-zoom-in"
               >
                 <img
                   src={url}
                   alt={`media-${idx}`}
                   className="h-full w-full object-cover"
                 />
-              </a>
+              </button>
             ))}
           </div>
         )
@@ -144,7 +147,68 @@ export function MediaSection({ media = [] }: { media?: string[] }) {
   );
 }
 
-// 3. Khối Tài liệu & File chia sẻ dùng chung
+
+// Khối link mời tham gia nhóm dùng chung
+export function InviteLinkSection({ roomName = "" }: { roomName?: string }) {
+  const [copied, setCopied] = useState(false);
+
+  if (!roomName) return null;
+
+  const inviteLink = `${window.location.origin}/g/${encodeURIComponent(roomName)}`;
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(inviteLink);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      window.prompt("Sao chép link mời nhóm:", inviteLink);
+    }
+  };
+
+  const handleShare = async () => {
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: roomName, url: inviteLink });
+        return;
+      } catch {
+        // Người dùng huỷ chia sẻ
+      }
+    }
+    await handleCopy();
+  };
+
+  return (
+    <div className="p-4 border-b border-gray-100">
+      <div className="flex items-center gap-2 text-sm font-semibold text-gray-700">
+        <BsLink45Deg size={17} className="text-gray-500" />
+        <span>Link tham gia nhóm</span>
+      </div>
+      <p className="mt-2 truncate rounded-lg bg-gray-50 px-2.5 py-2 text-xs text-gray-500" title={inviteLink}>
+        {inviteLink}
+      </p>
+      <div className="mt-2 flex gap-2">
+        <button
+          type="button"
+          onClick={() => void handleCopy()}
+          className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-gray-200 px-2 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-50 cursor-pointer"
+        >
+          <BsClipboard size={13} />
+          {copied ? "Đã sao chép" : "Sao chép"}
+        </button>
+        <button
+          type="button"
+          onClick={() => void handleShare()}
+          className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-2 py-1.5 text-xs font-medium text-white transition hover:bg-indigo-500 cursor-pointer"
+        >
+          <BsShare size={13} />
+          Chia sẻ
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function FilesSection({ files = [] }: { files?: SharedFile[] }) {
   const [isOpen, setIsOpen] = useState(false);
 

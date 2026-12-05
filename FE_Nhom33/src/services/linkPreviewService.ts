@@ -10,6 +10,19 @@ export interface LinkPreviewData {
 const previewCache = new Map<string, LinkPreviewData | null>();
 const pendingRequests = new Map<string, Promise<LinkPreviewData | null>>();
 
+/** Số lượng preview tối đa hiển thị cho mỗi tin nhắn. */
+export const MAX_PREVIEWS_PER_MESSAGE = 3;
+
+const normalizeUrl = (candidate: string): string | null => {
+    const cleaned = candidate.replace(/[.,;!?]+$/, "");
+    try {
+        const parsed = new URL(cleaned);
+        return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.href : null;
+    } catch {
+        return null;
+    }
+};
+
 export const extractFirstUrl = (text: string): string | null => {
     if (!text) return null;
 
@@ -18,13 +31,39 @@ export const extractFirstUrl = (text: string): string | null => {
     const candidate = mdMatch?.[1] ?? rawMatch?.[0];
     if (!candidate) return null;
 
-    const cleaned = candidate.replace(/[.,;!?]+$/, "");
-    try {
-        const parsed = new URL(cleaned);
-        return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.href : null;
-    } catch {
-        return null;
+    return normalizeUrl(candidate);
+};
+
+/** Lấy tối đa `limit` URL duy nhất trong nội dung tin nhắn (hỗ trợ cả link markdown). */
+export const extractUrls = (
+    text: string,
+    limit = MAX_PREVIEWS_PER_MESSAGE
+): string[] => {
+    if (!text || limit <= 0) return [];
+
+    const candidates: string[] = [];
+    const markdownPattern = /\[[^\]]*\]\((https?:\/\/[^\s)]+)\)/gi;
+    let match: RegExpExecArray | null;
+    while ((match = markdownPattern.exec(text)) !== null) {
+        candidates.push(match[1]);
     }
+
+    const withoutMarkdown = text.replace(markdownPattern, " ");
+    const rawPattern = /https?:\/\/[^\s<>"'`)\]]+/gi;
+    while ((match = rawPattern.exec(withoutMarkdown)) !== null) {
+        candidates.push(match[0]);
+    }
+
+    const urls: string[] = [];
+    for (const candidate of candidates) {
+        const url = normalizeUrl(candidate);
+        if (!url) continue;
+        if (urls.includes(url)) continue;
+        urls.push(url);
+        if (urls.length >= limit) break;
+    }
+
+    return urls;
 };
 
 export const fetchLinkPreview = async (
@@ -39,9 +78,12 @@ export const fetchLinkPreview = async (
 
     const request = (async (): Promise<LinkPreviewData | null> => {
         try {
-            const res = await fetch(
-                `https://api.microlink.io/?url=${encodeURIComponent(url)}`
-            );
+            const microlinkKey = (import.meta.env.VITE_MICROLINK_KEY ?? "").trim();
+            const endpoint = new URL("https://api.microlink.io/");
+            endpoint.searchParams.set("url", url);
+            if (microlinkKey) endpoint.searchParams.set("key", microlinkKey);
+
+            const res = await fetch(endpoint.toString());
             if (!res.ok) {
                 previewCache.set(url, null);
                 return null;

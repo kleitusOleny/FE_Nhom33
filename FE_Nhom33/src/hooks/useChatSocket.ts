@@ -5,10 +5,22 @@ import { WebsocketInstance } from "@/socket/WebsocketInstance";
 import { WebSocketEvent } from "@/socket/types/WebSoketMessage";
 import { chatSocketService } from "@/services/chatSocketService";
 import { logout } from "@/store/slice/authSlice";
+import { toast } from "@/utils/toast";
+import { playNotificationSound } from "@/utils/notificationSound";
 import {
-  addIncomingMessage, resetChatState, setCurrentTarget, setPeopleHistory, setRoomHistory, setUserList, setUserOnlineStatus,
+  conversationKey,
+  isConversationMuted,
+  isNotificationSoundEnabled,
+} from "@/store/slice/unreadSlice";
+import {
+  addIncomingMessage, resetChatState, setChatError, setCurrentTarget, setPeopleHistory, setRoomHistory, setUserList, setUserOnlineStatus,
   type ChatMessage, type ChatTarget,
 } from "@/store/slice/chatSlice";
+import {
+  setConnected,
+  setErrorMessage,
+  setReconnecting,
+} from "@/redux/slices/socketSlice";
 
 import type { AppDispatch, RootState } from "@/store/store";
 
@@ -41,6 +53,22 @@ export function useChatSocket(enabled: boolean) {
     const ws = WebsocketInstance.getInstance();
     const myUsername = (localStorage.getItem("username") || "").trim();
 
+    ws.onInitConnection = () => {
+      dispatch(setConnected(true));
+      dispatch(setReconnecting(false));
+      dispatch(setErrorMessage(null));
+    };
+
+    ws.onConnectionLost = () => {
+      dispatch(setConnected(false));
+      dispatch(setReconnecting(true));
+      toast.reconnect("Mất kết nối máy chủ, đang kết nối lại...");
+    };
+
+    ws.onServerError = () => {
+      dispatch(setErrorMessage("Không thể kết nối tới máy chủ chat."));
+    };
+
     const unsubUserList = ws.subscribe(WebSocketEvent.GET_USER_LIST, (res) => {
       if (res.status === "success") {
         const mapped: ChatTarget[] = res.data.map((item) => ({
@@ -52,6 +80,8 @@ export function useChatSocket(enabled: boolean) {
         mapped
           .filter((item) => item.type === 0)
           .forEach((item) => enqueueOnlineCheck(item.name));
+      } else {
+        dispatch(setChatError(res.mes));
       }
     });
 
@@ -82,6 +112,8 @@ export function useChatSocket(enabled: boolean) {
           if (targetName) {
             dispatch(setPeopleHistory({ targetName, messages: list }));
           }
+        } else {
+          dispatch(setChatError(res.mes));
         }
       }
     );
@@ -123,6 +155,8 @@ export function useChatSocket(enabled: boolean) {
               messages,
             })
           );
+        } else {
+          dispatch(setChatError(res.mes));
         }
       }
     );
@@ -155,7 +189,23 @@ export function useChatSocket(enabled: boolean) {
                 },
               })
             );
+            if (raw.name && raw.name !== myUsername) {
+              toast.info(`Tin nhắn mới từ ${raw.name}`);
+
+              const key = conversationKey(msgType, targetName);
+              const isActiveConversation =
+                currentTargetRef.current?.name === targetName &&
+                currentTargetRef.current?.type === msgType;
+              const shouldPlay =
+                isNotificationSoundEnabled() &&
+                !isConversationMuted(key) &&
+                (document.hidden || !isActiveConversation);
+
+              if (shouldPlay) playNotificationSound();
+            }
           }
+        } else {
+          dispatch(setChatError(res.mes));
         }
       }
     );
@@ -184,6 +234,7 @@ export function useChatSocket(enabled: boolean) {
       const user = localStorage.getItem("username");
       const code = localStorage.getItem("re_login_code");
       if (user && code) {
+        toast.reconnect("Đang kết nối lại máy chủ chat...");
         chatSocketService.reLogin(user, code);
       } else {
         navigate("/login");
@@ -193,6 +244,9 @@ export function useChatSocket(enabled: boolean) {
     chatSocketService.fetchUserList();
 
     return () => {
+      ws.onInitConnection = undefined;
+      ws.onConnectionLost = undefined;
+      ws.onServerError = undefined;
       unsubUserList();
       unsubCheckOnline();
       unsubPeopleHistory();

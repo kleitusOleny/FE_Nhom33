@@ -10,6 +10,7 @@ interface UserChatItemProps {
   avatarUrl?: string;
   displayName?: string;
   lastMessageText?: string;
+  unreadCount?: number;
   onSelect: (chat: ChatTarget) => void;
   onTogglePin?: () => void;
 }
@@ -22,6 +23,7 @@ export default function UserChatItem({
   avatarUrl,
   displayName,
   lastMessageText,
+  unreadCount = 0,
   onSelect,
   onTogglePin,
 }: UserChatItemProps) {
@@ -70,9 +72,21 @@ export default function UserChatItem({
           </span>
         </div>
         <div className="flex items-center justify-between gap-2">
-          <p className="text-xs text-gray-500 truncate">
+          <p
+            className={`text-xs truncate ${
+              unreadCount > 0 ? "font-semibold text-gray-800" : "text-gray-500"
+            }`}
+          >
             {lastMessageText || "Nhấp vào để trò chuyện"}
           </p>
+          {unreadCount > 0 && (
+            <span
+              aria-label={`${unreadCount} tin nhắn chưa đọc`}
+              className="shrink-0 min-w-5 h-5 px-1.5 rounded-full bg-indigo-600 text-white text-[11px] font-semibold flex items-center justify-center"
+            >
+              {unreadCount > 99 ? "99+" : unreadCount}
+            </span>
+          )}
           {onTogglePin && (
             <button
               type="button"
