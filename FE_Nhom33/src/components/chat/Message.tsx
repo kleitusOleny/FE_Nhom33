@@ -1,8 +1,10 @@
-import { CornerUpLeft, Pin, PinOff, Share2, User } from "lucide-react";
+import { useState } from "react";
+import { CornerUpLeft, Pin, PinOff, Share2, SmilePlus, User } from "lucide-react";
 import { AttachmentBubble } from "./AttachmentBubble";
 import { LinkPreview } from "./LinkPreview";
 import { extractUrls } from "@/services/linkPreviewService";
 import { openImageViewer } from "@/utils/imageViewer";
+import { REACTION_EMOJIS, getReactions, toggleReaction } from "@/utils/reactions";
 import type { MessageContent, MessagePayloadType, ReplyReference } from "@/types/Message";
 import { MARKDOWN_PROSE_CLASS, markdownToHtml } from "@/utils/markdownUtil";
 
@@ -96,6 +98,17 @@ export function Message({
     onJumpToMessage,
     imageList,
 }: MessageProps) {
+    const [reactions, setReactions] = useState<string[]>(() =>
+        messageId ? getReactions(messageId) : []
+    );
+    const [reactionPickerOpen, setReactionPickerOpen] = useState(false);
+
+    const applyReaction = (emoji: string) => {
+        if (!messageId) return;
+        setReactions(toggleReaction(messageId, emoji));
+        setReactionPickerOpen(false);
+    };
+
     const contentObj = extractMessageContent(rawMessage);
     if (contentObj.type === "profile") return null;
     if (!contentObj.content && contentObj.attachment.length === 0) return null;
@@ -107,6 +120,16 @@ export function Message({
 
     const pinButton = (
         <div className="self-center flex items-center shrink-0">
+            {messageId ? (
+                <button
+                    type="button"
+                    onClick={() => setReactionPickerOpen((open) => !open)}
+                    title="Thả cảm xúc"
+                    className="p-1.5 rounded-full opacity-0 group-hover:opacity-100 text-gray-400 hover:text-indigo-600 hover:bg-gray-200/70 transition-opacity cursor-pointer"
+                >
+                    <SmilePlus size={14} />
+                </button>
+            ) : null}
             {onReply && (
                 <button
                     type="button"
@@ -190,6 +213,46 @@ export function Message({
                             </span>
                         </button>
                     )}
+                    {reactionPickerOpen && (
+                        <div
+                            className={`mb-1 flex items-center gap-0.5 rounded-full border border-gray-200 bg-white px-1.5 py-1 shadow-sm ${
+                                isOwner ? "self-end" : "self-start"
+                            }`}
+                        >
+                            {REACTION_EMOJIS.map((emoji) => (
+                                <button
+                                    key={emoji}
+                                    type="button"
+                                    onClick={() => applyReaction(emoji)}
+                                    className="rounded-full px-1 text-base leading-none transition hover:scale-125 cursor-pointer"
+                                    title={`Thả ${emoji}`}
+                                >
+                                    {emoji}
+                                </button>
+                            ))}
+                        </div>
+                    )}
+
+                    {reactions.length > 0 && (
+                        <div
+                            className={`mb-1 flex flex-wrap items-center gap-1 ${
+                                isOwner ? "justify-end" : "justify-start"
+                            }`}
+                        >
+                            {reactions.map((emoji) => (
+                                <button
+                                    key={emoji}
+                                    type="button"
+                                    onClick={() => applyReaction(emoji)}
+                                    title="Bỏ cảm xúc"
+                                    className="rounded-full border border-gray-200 bg-white px-1.5 py-0.5 text-xs shadow-sm transition hover:bg-gray-100 cursor-pointer"
+                                >
+                                    {emoji}
+                                </button>
+                            ))}
+                        </div>
+                    )}
+
                     {previewUrls.length > 0 && (
                         <div
                             className={`mb-1 flex flex-col gap-1 ${isOwner ? "items-end" : "items-start"}`}
