@@ -75,6 +75,11 @@ export interface SharedFile {
   date?: string;
 }
 
+export interface SharedLink {
+  url: string;
+  date?: string;
+}
+
 // 2. Khối Ảnh & Video đã gửi dùng chung
 export function MediaSection({ media = [] }: { media?: string[] }) {
   const [isOpen, setIsOpen] = useState(true);
@@ -172,7 +177,65 @@ export function FilesSection({ files = [] }: { files?: SharedFile[] }) {
   );
 }
 
-// 4. Khối Tùy chọn & Bảo mật dùng chung
+// 4. Khối Link đã chia sẻ
+export function LinksSection({ links = [] }: { links?: SharedLink[] }) {
+  const [isOpen, setIsOpen] = useState(false);
+
+  return (
+    <div className="p-4 border-b border-gray-100">
+      <button
+        type="button"
+        onClick={() => setIsOpen(!isOpen)}
+        className="w-full flex items-center justify-between text-sm font-semibold text-gray-700 hover:text-gray-900 cursor-pointer"
+      >
+        <div className="flex items-center gap-2">
+          <BsLink45Deg size={18} className="text-gray-500" />
+          <span>Link đã chia sẻ ({links.length})</span>
+        </div>
+        {isOpen ? <BsChevronUp size={14} /> : <BsChevronDown size={14} />}
+      </button>
+
+      {isOpen && (
+        links.length === 0 ? (
+          <p className="mt-3 text-xs text-gray-400 text-center">
+            Chưa có link nào
+          </p>
+        ) : (
+          <div className="mt-3 space-y-2 text-xs">
+            {links.map((item, i) => {
+              let hostname = item.url;
+              try {
+                hostname = new URL(item.url).hostname.replace(/^www\./, "");
+              } catch {
+                // Keep raw url
+              }
+              return (
+                <a
+                  key={`${item.url}-${i}`}
+                  href={item.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center justify-between gap-2 p-2 rounded-lg bg-gray-50 hover:bg-gray-100 transition cursor-pointer"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <BsLink45Deg size={16} className="text-indigo-600 shrink-0" />
+                    <div className="min-w-0">
+                      <p className="font-medium text-gray-800 truncate">{hostname}</p>
+                      <p className="text-[10px] text-gray-400 truncate">{item.url}</p>
+                    </div>
+                  </div>
+                  {item.date && <span className="text-[10px] text-gray-400 shrink-0">{item.date}</span>}
+                </a>
+              );
+            })}
+          </div>
+        )
+      )}
+    </div>
+  );
+}
+
+// 5. Khối Tùy chọn & Bảo mật dùng chung
 export function PrivacySection({
   isGroup = false,
   onLeaveGroup,

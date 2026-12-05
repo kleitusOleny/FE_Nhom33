@@ -4,12 +4,16 @@ import {
   QuickActions,
   MediaSection,
   FilesSection,
+  LinksSection,
   PrivacySection,
   type SharedFile,
+  type SharedLink,
 } from "./SharedSections.tsx";
 
 export interface GroupMember {
   name: string;
+  displayName?: string;
+  avatarUrl?: string;
   role?: string;
   isLeader?: boolean;
 }
@@ -19,6 +23,7 @@ interface GroupChatInfoProps {
   members?: GroupMember[];
   media?: string[];
   files?: SharedFile[];
+  links?: SharedLink[];
   isActive?: boolean;
   onLeaveGroup?: () => void;
   leaveError?: string | null;
@@ -29,6 +34,7 @@ export default function GroupChatInfo({
   members = [],
   media = [],
   files = [],
+  links = [],
   isActive = true,
   onLeaveGroup,
   leaveError,
@@ -93,11 +99,19 @@ export default function GroupChatInfo({
                   className="flex items-center justify-between text-xs py-1"
                 >
                   <div className="flex items-center gap-2.5">
-                    <div className="w-7 h-7 rounded-full bg-indigo-100 text-indigo-700 font-bold flex items-center justify-center text-[11px]">
-                      {member.name.charAt(0).toUpperCase()}
-                    </div>
+                    {member.avatarUrl ? (
+                      <img
+                        src={member.avatarUrl}
+                        alt={member.displayName || member.name}
+                        className="w-7 h-7 rounded-full object-cover border border-gray-200"
+                      />
+                    ) : (
+                      <div className="w-7 h-7 rounded-full bg-indigo-100 text-indigo-700 font-bold flex items-center justify-center text-[11px]">
+                        {(member.displayName || member.name).charAt(0).toUpperCase()}
+                      </div>
+                    )}
                     <span className="text-gray-800 font-medium truncate max-w-[130px]">
-                      {member.name}
+                      {member.displayName || member.name}
                     </span>
                   </div>
                   {member.role && (
@@ -119,6 +133,7 @@ export default function GroupChatInfo({
 
       <MediaSection media={media} />
       <FilesSection files={files} />
+      <LinksSection links={links} />
       <PrivacySection
         isGroup={true}
         onLeaveGroup={onLeaveGroup}

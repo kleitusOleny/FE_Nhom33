@@ -1,24 +1,52 @@
-import { QuickActions, MediaSection, FilesSection, PrivacySection, type SharedFile} from "./SharedSections.tsx";
+import { QuickActions, MediaSection, FilesSection, LinksSection, PrivacySection, type SharedFile, type SharedLink } from "./SharedSections.tsx";
 
 interface UserChatInfoProps {
     name?: string;
+    displayName?: string;
+    avatarUrl?: string;
+    bio?: string;
     media?: string[];
     files?: SharedFile[];
+    links?: SharedLink[];
     isActive?: boolean;
 }
 
-export default function UserChatInfo({name = "", media = [], files = [], isActive = true}: UserChatInfoProps) {
+export default function UserChatInfo({
+    name = "",
+    displayName,
+    avatarUrl,
+    bio,
+    media = [],
+    files = [],
+    links = [],
+    isActive = true,
+}: UserChatInfoProps) {
+    const label = displayName || name;
     return (<div className="flex-1 overflow-y-auto">
             <div className="p-6 flex flex-col items-center text-center border-b border-gray-100">
                 <div className="relative mb-3">
-                    <div className="w-20 h-20 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-500 text-white flex items-center justify-center font-bold text-2xl shadow-md">
-                        {name ? name.charAt(0).toUpperCase() : "U"}
-                    </div>
+                    {avatarUrl ? (
+                        <img
+                            src={avatarUrl}
+                            alt={label}
+                            className="w-20 h-20 rounded-full object-cover border border-gray-200 shadow-md"
+                        />
+                    ) : (
+                        <div className="w-20 h-20 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-500 text-white flex items-center justify-center font-bold text-2xl shadow-md">
+                            {label ? label.charAt(0).toUpperCase() : "U"}
+                        </div>
+                    )}
                     <span className={`absolute bottom-1 right-1 w-4 h-4 border-2 border-white rounded-full ${isActive ? "bg-emerald-500" : "bg-gray-400"}`}
                     ></span>
                 </div>
 
-                <h4 className="font-semibold text-gray-900 text-lg">{name}</h4>
+                <h4 className="font-semibold text-gray-900 text-lg">{label}</h4>
+                {displayName && name && displayName !== name && (
+                    <p className="text-xs text-gray-400">@{name}</p>
+                )}
+                {bio && (
+                    <p className="mt-1.5 text-xs text-gray-500 max-w-[220px] break-words">{bio}</p>
+                )}
                 <div className="flex items-center justify-center gap-1.5 mt-1">
                 <span className={`w-2 h-2 rounded-full ${isActive ? "bg-emerald-500" : "bg-gray-400"}`}></span>
                 <span className={`text-xs font-medium ${isActive ? "text-emerald-600" : "text-gray-500"}`}>
@@ -29,6 +57,7 @@ export default function UserChatInfo({name = "", media = [], files = [], isActiv
             </div>
             <MediaSection media={media}/>
             <FilesSection files={files} />
+            <LinksSection links={links} />
             <PrivacySection isGroup={false} />
         </div>
     );

@@ -2,14 +2,16 @@ import {useEffect, useMemo, useRef, useState} from "react";
 import {useDispatch, useSelector} from "react-redux";
 import UserChatInfo from "./rightsidebar/UserChatInfo.tsx";
 import GroupChatInfo from "./rightsidebar/GroupChatInfo.tsx";
-import type {SharedFile} from "./rightsidebar/SharedSections.tsx";
+import type {SharedFile, SharedLink} from "./rightsidebar/SharedSections.tsx";
 import {WebsocketInstance} from "@/socket/WebsocketInstance";
 import {WebSocketEvent} from "@/socket/types/WebSoketMessage";
 import {chatSocketService} from "@/services/chatSocketService";
+import {extractFirstUrl} from "@/services/linkPreviewService";
 import {getAttachmentKind, getFileNameFromUrl} from "@/services/storageService";
 import {removeChatTarget, type ChatMessage} from "@/store/slice/chatSlice";
 import type {AppDispatch, RootState} from "@/store/store";
 import {DateUtil} from "@/utils/DateUtil";
+import {isProfileMessage} from "@/utils/profileUtil";
 
 interface ParsedAttachment {
     url: string;
@@ -17,45 +19,59 @@ interface ParsedAttachment {
     kind?: "image" | "video" | "file";
 }
 
-function extractAttachmentsFromMessages(messages: ChatMessage[]) {
+function extractSharedFromMessages(messages: ChatMessage[]) {
     const media: string[] = [];
     const files: SharedFile[] = [];
+    const links: SharedLink[] = [];
 
     messages.forEach((msg) => {
-        if (!msg.mes) return;
+        if (!msg.mes || isProfileMessage(msg.mes)) return;
+        const dateLabel = DateUtil.formatChatTime(msg.createAt);
+        let textContent = msg.mes;
+        let isSticker = false;
+
         try {
             const parsed = JSON.parse(msg.mes) as {
-                type?: string; attachment?: Array<string | ParsedAttachment>;
+                type?: string;
+                content?: string;
+                attachment?: Array<string | ParsedAttachment>;
             };
-            if (parsed?.type !== "attachment" || !Array.isArray(parsed.attachment)) {
-                return;
+            isSticker = parsed?.type === "sticker";
+            textContent = typeof parsed?.content === "string" ? parsed.content : "";
+
+            if (parsed?.type === "attachment" && Array.isArray(parsed.attachment)) {
+                parsed.attachment.forEach((item) => {
+                    const url = typeof item === "string" ? item : item?.url;
+                    if (!url) return;
+
+                    const kind = typeof item === "object" && item?.kind ? item.kind : getAttachmentKind(url);
+
+                    if (kind === "image" || kind === "video") {
+                        media.push(url);
+                    } else {
+                        const name = (typeof item === "object" && item?.name) || getFileNameFromUrl(url);
+                        files.push({name, url, date: dateLabel});
+                    }
+                });
             }
-
-            const dateLabel = DateUtil.formatChatTime(msg.createAt);
-            parsed.attachment.forEach((item) => {
-                const url = typeof item === "string" ? item : item?.url;
-                if (!url) return;
-
-                const kind = typeof item === "object" && item?.kind ? item.kind : getAttachmentKind(url);
-
-                if (kind === "image" || kind === "video") {
-                    media.push(url);
-                } else {
-                    const name = (typeof item === "object" && item?.name) || getFileNameFromUrl(url);
-                    files.push({name, url, date: dateLabel});
-                }
-            });
         } catch {
+            // Plain text message
+        }
 
+        if (!isSticker && textContent) {
+            const url = extractFirstUrl(textContent);
+            if (url) {
+                links.push({url, date: dateLabel});
+            }
         }
     });
 
-    return {media: media.reverse(), files: files.reverse()};
+    return {media: media.reverse(), files: files.reverse(), links: links.reverse()};
 }
 
 export default function RightSideBar() {
     const dispatch = useDispatch<AppDispatch>();
-    const {currentTarget, roomHistory, peopleHistory, onlineUsers} = useSelector((state: RootState) => state.chat);
+    const {currentTarget, roomHistory, peopleHistory, onlineUsers, profiles} = useSelector((state: RootState) => state.chat);
 
     const [leaveError, setLeaveError] = useState<string | null>(null);
     const pendingLeaveRoomRef = useRef("");
@@ -89,7 +105,7 @@ export default function RightSideBar() {
         return isGroup ? roomHistory[currentTarget.name]?.messages ?? [] : peopleHistory[currentTarget.name] ?? [];
     }, [currentTarget, isGroup, peopleHistory, roomHistory]);
 
-    const {media, files} = useMemo(() => extractAttachmentsFromMessages(conversationMessages), [conversationMessages]);
+    const {media, files, links} = useMemo(() => extractSharedFromMessages(conversationMessages), [conversationMessages]);
 
     if (!currentTarget) {
         return (<aside
@@ -99,8 +115,14 @@ export default function RightSideBar() {
     }
 
     const groupMembers = roomInfo?.members.map((m) => ({
-        name: m.name, role: roomInfo.own === m.name ? "Trưởng nhóm" : "Thành viên", isLeader: roomInfo.own === m.name,
+        name: m.name,
+        displayName: profiles[m.name]?.displayName,
+        avatarUrl: profiles[m.name]?.avatar,
+        role: roomInfo.own === m.name ? "Trưởng nhóm" : "Thành viên",
+        isLeader: roomInfo.own === m.name,
     })) ?? [];
+
+    const targetProfile = !isGroup ? profiles[currentTarget.name] : undefined;
 
     const isActive = isGroup ? true : (onlineUsers[currentTarget.name] ?? false);
 
@@ -121,13 +143,18 @@ export default function RightSideBar() {
                     members={groupMembers}
                     media={media}
                     files={files}
+                    links={links}
                     isActive={isActive}
                     onLeaveGroup={handleLeaveGroup}
                     leaveError={leaveError}
                 />) : (<UserChatInfo
                     name={currentTarget.name}
+                    displayName={targetProfile?.displayName}
+                    avatarUrl={targetProfile?.avatar}
+                    bio={targetProfile?.bio}
                     media={media}
                     files={files}
+                    links={links}
                     isActive={isActive}
                 />)}
         </aside>);
