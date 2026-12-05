@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { ChangeEvent, KeyboardEvent } from "react";
+import type { ChangeEvent, ClipboardEvent, KeyboardEvent } from "react";
 import {
     FileText,
     Image,
@@ -20,9 +20,8 @@ import { useUpload } from "@/hooks/useUpload";
 import { validateAttachment } from "@/services/storageService";
 import type { AttachmentValue } from "@/types/Message";
 import {
-    hasMarkdownSyntax,
+    htmlToMarkdown,
     MARKDOWN_PROSE_CLASS,
-    markdownToHtml,
 } from "@/utils/markdownUtil";
 
 interface ChatTarget {
@@ -68,12 +67,11 @@ export function ChatInterface({
     onCloseTab,
     onOpenMenu,
 }: ChatInterfaceProps) {
-    const textareaRef = useRef<HTMLTextAreaElement>(null);
+    const editorRef = useRef<HTMLDivElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const messagesEndRef = useRef<HTMLDivElement>(null);
 
     const [hasContent, setHasContent] = useState(false);
-    const [inputText, setInputText] = useState("");
     const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
     const [openStickerPicker, setOpenStickerPicker] = useState(false);
     const [openEmojiPicker, setOpenEmojiPicker] = useState(false);
@@ -84,42 +82,56 @@ export function ChatInterface({
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }, [messages]);
 
-    const resizeTextarea = () => {
-        if (!textareaRef.current) return;
-        textareaRef.current.style.height = "auto";
-        textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 150)}px`;
-    };
-
     const handleInput = () => {
-        const val = textareaRef.current?.value ?? "";
-        setInputText(val);
-        setHasContent(Boolean(val.trim()));
-        resizeTextarea();
+        const el = editorRef.current;
+        if (!el) return;
+        const text = el.innerText.replace(/\u200B/g, "").trim();
+        if (!text && !el.querySelector("ul, ol, blockquote, h1, h2, h3, h4, h5, h6")) {
+            el.innerHTML = "";
+        }
+        setHasContent(Boolean(text));
     };
 
     const insertText = (text: string) => {
-        const textarea = textareaRef.current;
-        if (!textarea) return;
+        const editor = editorRef.current;
+        if (!editor) return;
 
-        const start = textarea.selectionStart ?? textarea.value.length;
-        const end = textarea.selectionEnd ?? start;
-        textarea.value =
-            textarea.value.slice(0, start) + text + textarea.value.slice(end);
-        textarea.focus();
-        textarea.setSelectionRange(start + text.length, start + text.length);
-        setInputText(textarea.value);
-        setHasContent(Boolean(textarea.value.trim()));
-        resizeTextarea();
+        editor.focus();
+        const sel = window.getSelection();
+        if (sel && (!sel.anchorNode || !editor.contains(sel.anchorNode))) {
+            const range = document.createRange();
+            range.selectNodeContents(editor);
+            range.collapse(false);
+            sel.removeAllRanges();
+            sel.addRange(range);
+        }
+        document.execCommand("insertText", false, text);
+        handleInput();
     };
 
-    const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
         if (event.nativeEvent.isComposing || event.key !== "Enter") return;
 
         event.preventDefault();
         if (event.altKey) {
-            insertText("\n");
+            const sel = window.getSelection();
+            const anchor = sel?.anchorNode;
+            const inList = anchor
+                ? Boolean((anchor.nodeType === Node.ELEMENT_NODE ? anchor as HTMLElement : anchor.parentElement)?.closest("li"))
+                : false;
+            document.execCommand(inList ? "insertParagraph" : "insertLineBreak");
+            handleInput();
         } else {
             void handleSend();
+        }
+    };
+
+    const handlePaste = (event: ClipboardEvent<HTMLDivElement>) => {
+        event.preventDefault();
+        const plainText = event.clipboardData.getData("text/plain");
+        if (plainText) {
+            document.execCommand("insertText", false, plainText);
+            handleInput();
         }
     };
 
@@ -157,7 +169,7 @@ export function ChatInterface({
     const handleSend = async () => {
         if (isUploading) return;
 
-        const text = textareaRef.current?.value.trim() ?? "";
+        const text = htmlToMarkdown(editorRef.current?.innerHTML ?? "");
         if (!text && pendingFiles.length === 0) return;
 
         setUploadError("");
@@ -185,13 +197,11 @@ export function ChatInterface({
         const type = attachments.length > 0 ? "attachment" : "chat";
         onSend(makePayload(type, text, attachments));
 
-        if (textareaRef.current) textareaRef.current.value = "";
-        setInputText("");
+        if (editorRef.current) editorRef.current.innerHTML = "";
         setHasContent(false);
         setPendingFiles([]);
         setOpenStickerPicker(false);
         setOpenEmojiPicker(false);
-        resizeTextarea();
     };
 
     if (!currentTarget) {
@@ -263,7 +273,7 @@ export function ChatInterface({
 
             {/* Composer */}
             <div className="mb-16 lg:mb-0">
-                <ChatToolBar inputRef={textareaRef} onInsert={handleInput} />
+                <ChatToolBar inputRef={editorRef} onInsert={handleInput} />
                 <div className="flex flex-col p-1 pt-0">
                     {(isUploading || uploadError) && (
                         <div className="px-2 pb-1 text-xs">
@@ -333,30 +343,19 @@ export function ChatInterface({
                         onChange={handleFileSelect}
                     />
 
-                    {hasMarkdownSyntax(inputText) && (
-                        <div className="mx-3 mb-2 px-3 py-2 rounded-xl bg-gray-50 border border-gray-200 text-gray-800 max-h-28 overflow-y-auto">
-                            <p className="text-[11px] font-semibold text-gray-400 mb-1">
-                                Xem trước:
-                            </p>
-                            <div
-                                style={{ fontSize: "var(--chat-font-size, 15px)" }}
-                                className={MARKDOWN_PROSE_CLASS}
-                                dangerouslySetInnerHTML={{
-                                    __html: markdownToHtml(inputText),
-                                }}
-                            />
-                        </div>
-                    )}
-
                     <div className="min-h-4 flex p-2 pt-0">
-                        <textarea
+                        <div
+                            ref={editorRef}
+                            contentEditable
+                            suppressContentEditableWarning
+                            role="textbox"
+                            aria-multiline="true"
+                            data-placeholder={`Nhập tin nhắn gửi tới ${targetLabel}...`}
                             style={{ fontSize: "var(--chat-font-size, 15px)" }}
-                            className="min-w-0 text-md bg-neutral-200/75 rounded-3xl p-2 ps-4 flex-1 resize-none border-none outline-none focus:ring-0 focus:ring-offset-0"
-                            onChange={handleInput}
+                            className={`min-w-0 max-h-[150px] overflow-y-auto bg-neutral-200/75 rounded-3xl py-2 px-4 flex-1 border-none outline-none focus:ring-0 empty:before:content-[attr(data-placeholder)] empty:before:text-gray-400 empty:before:pointer-events-none ${MARKDOWN_PROSE_CLASS}`}
+                            onInput={handleInput}
                             onKeyDown={handleKeyDown}
-                            ref={textareaRef}
-                            rows={1}
-                            placeholder={`Nhập tin nhắn gửi tới ${targetLabel}...`}
+                            onPaste={handlePaste}
                         />
 
                         <div className="flex items-start px-3 justify-end gap-3">
