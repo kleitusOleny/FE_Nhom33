@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, ClipboardEvent, KeyboardEvent } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { togglePinMessage, unpinMessage } from "@/store/slice/chatSlice";
@@ -7,6 +7,7 @@ import {
     ChevronDown,
     ChevronUp,
     FileText,
+    Film,
     Image,
     Loader2,
     Menu,
@@ -21,9 +22,10 @@ import {
 import { Message } from "./Message";
 import { ChatToolBar } from "./ChatToolBar";
 import StickerPicker from "./StickerPicker";
+import GifPicker from "./GifPicker";
 import EmojiCustomPicker from "./EmojiCustomPicker";
 import { useUpload } from "@/hooks/useUpload";
-import { validateAttachment } from "@/services/storageService";
+import { validateAttachment, getAttachmentKind } from "@/services/storageService";
 import type { AttachmentValue, UserProfile } from "@/types/Message";
 import {
     formatMessagePreview,
@@ -54,10 +56,35 @@ interface ChatInterfaceProps {
     messages: ChatMessage[];
     currentUsername: string;
     onSend: (rawMessage: string) => void;
+    onForward?: (rawMessage: string) => void;
     closeTabState: boolean;
     onCloseTab: () => void;
     onOpenMenu: () => void;
 }
+
+/** Gom toàn bộ ảnh trong hội thoại để trình xem ảnh chuyển qua lại được. */
+const collectImageUrls = (messages: ChatMessage[]): string[] => {
+    const urls: string[] = [];
+    messages.forEach((message) => {
+        if (!message.mes) return;
+        try {
+            const parsed = JSON.parse(message.mes) as {
+                type?: string;
+                attachment?: Array<string | { url?: string; kind?: string }>;
+            };
+            if (parsed?.type !== "attachment" || !Array.isArray(parsed.attachment)) return;
+            parsed.attachment.forEach((item) => {
+                const url = typeof item === "string" ? item : item?.url;
+                if (!url) return;
+                const kind = typeof item === "object" && item?.kind ? item.kind : getAttachmentKind(url);
+                if (kind === "image" && !urls.includes(url)) urls.push(url);
+            });
+        } catch {
+            // Tin nhắn văn bản thường
+        }
+    });
+    return urls;
+};
 
 const makePayload = (
     type: "chat" | "sticker" | "attachment",
@@ -79,6 +106,7 @@ export function ChatInterface({
     messages,
     currentUsername,
     onSend,
+    onForward,
     closeTabState,
     onCloseTab,
     onOpenMenu,
@@ -91,6 +119,7 @@ export function ChatInterface({
     const [hasContent, setHasContent] = useState(false);
     const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
     const [openStickerPicker, setOpenStickerPicker] = useState(false);
+    const [openGifPicker, setOpenGifPicker] = useState(false);
     const [openEmojiPicker, setOpenEmojiPicker] = useState(false);
     const [uploadError, setUploadError] = useState("");
     const [showAllPinned, setShowAllPinned] = useState(false);
@@ -102,6 +131,7 @@ export function ChatInterface({
     const myProfile = currentUsername ? profiles[currentUsername] : undefined;
     const convKey = currentTarget ? `${currentTarget.type}-${currentTarget.name}` : "";
     const pinnedList = convKey ? (pinnedMap[convKey] ?? []) : [];
+    const messageImageUrls = useMemo(() => collectImageUrls(messages), [messages]);
 
     const scrollToMessage = (messageId: number) => {
         const el = document.getElementById(`msg-${messageId}`);
@@ -415,6 +445,10 @@ export function ChatInterface({
                                     })
                                 )
                             }
+                            onForward={
+                                onForward ? () => onForward(message.mes) : undefined
+                            }
+                            imageList={messageImageUrls}
                         />
                     );
                 })}
@@ -516,6 +550,7 @@ export function ChatInterface({
                                     onClick={() => {
                                         if (!isUploading) {
                                             setOpenStickerPicker(false);
+                                            setOpenGifPicker(false);
                                             setOpenEmojiPicker(false);
                                             fileInputRef.current?.click();
                                         }
@@ -526,6 +561,7 @@ export function ChatInterface({
                                     className="cursor-pointer text-gray-600 hover:text-blue-600 transition-colors"
                                     onClick={() => {
                                         setOpenEmojiPicker(false);
+                                        setOpenGifPicker(false);
                                         setOpenStickerPicker((open) => !open);
                                     }}
                                 />
@@ -538,11 +574,33 @@ export function ChatInterface({
                                         onClose={() => setOpenStickerPicker(false)}
                                     />
                                 )}
+                                <span
+                                    title="GIF"
+                                    aria-label="Chọn GIF"
+                                    className="text-gray-600 hover:text-blue-600 transition-colors cursor-pointer"
+                                    onClick={() => {
+                                        setOpenStickerPicker(false);
+                                        setOpenEmojiPicker(false);
+                                        setOpenGifPicker((open) => !open);
+                                    }}
+                                >
+                                    <Film size="1.5rem" />
+                                </span>
+                                {openGifPicker && (
+                                    <GifPicker
+                                        onSelect={(gifUrl) => {
+                                            onSend(makePayload("sticker", gifUrl, [], myProfile));
+                                            setOpenGifPicker(false);
+                                        }}
+                                        onClose={() => setOpenGifPicker(false)}
+                                    />
+                                )}
                                 <Smile
                                     size="1.5rem"
                                     className="cursor-pointer text-gray-600 hover:text-blue-600 transition-colors"
                                     onClick={() => {
                                         setOpenStickerPicker(false);
+                                        setOpenGifPicker(false);
                                         setOpenEmojiPicker((open) => !open);
                                     }}
                                 />

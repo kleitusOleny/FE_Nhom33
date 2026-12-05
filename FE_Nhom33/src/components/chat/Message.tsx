@@ -1,7 +1,8 @@
-import { Pin, PinOff, User } from "lucide-react";
+import { Pin, PinOff, Share2, User } from "lucide-react";
 import { AttachmentBubble } from "./AttachmentBubble";
 import { LinkPreview } from "./LinkPreview";
-import { extractFirstUrl } from "@/services/linkPreviewService";
+import { extractUrls } from "@/services/linkPreviewService";
+import { openImageViewer } from "@/utils/imageViewer";
 import type { MessageContent, MessagePayloadType } from "@/types/Message";
 import { MARKDOWN_PROSE_CLASS, markdownToHtml } from "@/utils/markdownUtil";
 
@@ -23,6 +24,8 @@ interface MessageProps {
     isPinned?: boolean;
     isHighlighted?: boolean;
     onTogglePin?: () => void;
+    onForward?: () => void;
+    imageList?: string[];
 }
 
 const extractMessageContent = (rawMessage: string): MessageContent => {
@@ -85,28 +88,45 @@ export function Message({
     isPinned = false,
     isHighlighted = false,
     onTogglePin,
+    onForward,
+    imageList,
 }: MessageProps) {
     const contentObj = extractMessageContent(rawMessage);
     if (contentObj.type === "profile") return null;
     if (!contentObj.content && contentObj.attachment.length === 0) return null;
 
     const formattedTime = formatTime(time);
-    const previewUrl = contentObj.type !== "sticker" ? extractFirstUrl(contentObj.content) : null;
+    const previewUrls =
+        contentObj.type === "sticker" ? [] : extractUrls(contentObj.content, 3);
 
-    const pinButton = onTogglePin ? (
-        <button
-            type="button"
-            onClick={onTogglePin}
-            title={isPinned ? "Bỏ ghim tin nhắn" : "Ghim tin nhắn"}
-            className={`self-center shrink-0 p-1.5 rounded-full transition-opacity cursor-pointer ${
-                isPinned
-                    ? "opacity-100 text-amber-500 bg-amber-50 hover:bg-amber-100"
-                    : "opacity-0 group-hover:opacity-100 text-gray-400 hover:text-indigo-600 hover:bg-gray-200/70"
-            }`}
-        >
-            {isPinned ? <PinOff size={14} /> : <Pin size={14} />}
-        </button>
-    ) : null;
+    const pinButton = (
+        <div className="self-center flex items-center shrink-0">
+            {onForward && (
+                <button
+                    type="button"
+                    onClick={onForward}
+                    title="Chuyển tiếp tin nhắn"
+                    className="p-1.5 rounded-full opacity-0 group-hover:opacity-100 text-gray-400 hover:text-indigo-600 hover:bg-gray-200/70 transition-opacity cursor-pointer"
+                >
+                    <Share2 size={14} />
+                </button>
+            )}
+            {onTogglePin && (
+                <button
+                    type="button"
+                    onClick={onTogglePin}
+                    title={isPinned ? "Bỏ ghim tin nhắn" : "Ghim tin nhắn"}
+                    className={`p-1.5 rounded-full transition-opacity cursor-pointer ${
+                        isPinned
+                            ? "opacity-100 text-amber-500 bg-amber-50 hover:bg-amber-100"
+                            : "opacity-0 group-hover:opacity-100 text-gray-400 hover:text-indigo-600 hover:bg-gray-200/70"
+                    }`}
+                >
+                    {isPinned ? <PinOff size={14} /> : <Pin size={14} />}
+                </button>
+            )}
+        </div>
+    );
 
     return (
         <div
@@ -122,7 +142,8 @@ export function Message({
                         <img
                             src={avatarUrl}
                             alt={username}
-                            className="w-10 h-10 my-1 rounded-full object-cover border border-gray-200 shrink-0"
+                            onClick={() => openImageViewer([avatarUrl], 0)}
+                            className="w-10 h-10 my-1 rounded-full object-cover border border-gray-200 shrink-0 cursor-zoom-in"
                         />
                     ) : (
                         <div className="w-10 h-10 my-1 rounded-full border p-2 border-black bg-gray-150 flex justify-center items-center bg-white shrink-0">
@@ -131,6 +152,15 @@ export function Message({
                     )
                 )}
                 <div className="max-w-[60%] lg:max-w-[50%]">
+                    {previewUrls.length > 0 && (
+                        <div
+                            className={`mb-1 flex flex-col gap-1 ${isOwner ? "items-end" : "items-start"}`}
+                        >
+                            {previewUrls.map((url) => (
+                                <LinkPreview key={url} url={url} isOwner={isOwner} />
+                            ))}
+                        </div>
+                    )}
                     <div className="overflow-x-auto">
                         {contentObj.type === "sticker" && (
                             <div className="p-2">
@@ -162,12 +192,12 @@ export function Message({
                                     <AttachmentBubble
                                         key={`${typeof attachment === "string" ? attachment : attachment.url}-${index}`}
                                         value={attachment}
+                                        imageList={imageList}
                                     />
                                 ))}
                                 {contentObj.type === "attachment" && contentObj.content ? (
                                     <div className={`w-fit mt-1 p-2 px-3 rounded-2xl shadow-sm ${isOwner ? "bg-indigo-600 text-white" : "bg-white"}`}>
                                         {renderMarkdown(contentObj.content)}
-                                        {previewUrl && <LinkPreview url={previewUrl} isOwner={isOwner} />}
                                         {formattedTime && (
                                             <div className="w-full flex justify-end mt-1">
                                                 <span className="inline-block px-2 py-0.5 rounded-full bg-gray-400/80 text-white text-[10px] font-medium">
@@ -196,7 +226,6 @@ export function Message({
                                     </p>
                                 )}
                                 {renderMarkdown(contentObj.content)}
-                                {previewUrl && <LinkPreview url={previewUrl} isOwner={isOwner} />}
                                 {formattedTime && (
                                     <div className="w-full flex justify-end">
                                         <p className={`${isOwner ? "text-indigo-200" : "text-gray-500"} text-end rounded text-[10px] mt-2`}>

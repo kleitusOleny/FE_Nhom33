@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, X } from "lucide-react";
 import { fetchLinkPreview, type LinkPreviewData } from "@/services/linkPreviewService";
 
 interface LinkPreviewProps {
@@ -10,6 +10,7 @@ interface LinkPreviewProps {
 export function LinkPreview({ url, isOwner = false }: LinkPreviewProps) {
     const [result, setResult] = useState<{ url: string; data: LinkPreviewData | null } | null>(null);
     const [imgErrorUrl, setImgErrorUrl] = useState<string | null>(null);
+    const [dismissedUrl, setDismissedUrl] = useState<string | null>(null);
 
     useEffect(() => {
         let cancelled = false;
@@ -26,7 +27,7 @@ export function LinkPreview({ url, isOwner = false }: LinkPreviewProps) {
     }, [url]);
 
     const data = result?.url === url ? result.data : null;
-    if (!data) return null;
+    if (!data || dismissedUrl === url) return null;
 
     const imgError = imgErrorUrl === data.url;
 
@@ -39,38 +40,52 @@ export function LinkPreview({ url, isOwner = false }: LinkPreviewProps) {
     })();
 
     return (
-        <a
-            href={data.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={`mt-2 block overflow-hidden rounded-xl border transition-opacity hover:opacity-95 ${
+        <div
+            className={`group/preview relative w-full overflow-hidden rounded-xl border transition-opacity hover:opacity-95 ${
                 isOwner
                     ? "border-indigo-400/40 bg-indigo-700/60 text-white"
                     : "border-gray-200 bg-gray-50 text-gray-800"
             }`}
         >
-            {data.image && !imgError && (
-                <img
-                    src={data.image}
-                    alt={data.title}
-                    onError={() => setImgErrorUrl(data.url)}
-                    className="max-h-44 w-full object-cover"
-                />
-            )}
-            <div className="p-2.5 flex flex-col gap-1">
-                <div className="flex items-center gap-1.5 text-[11px] opacity-75">
-                    {data.favicon ? (
-                        <img src={data.favicon} alt="" className="w-3.5 h-3.5 rounded-sm shrink-0" />
-                    ) : (
-                        <ExternalLink size={12} className="shrink-0" />
-                    )}
-                    <span className="truncate">{data.siteName || hostname}</span>
-                </div>
-                <p className="text-sm font-semibold leading-snug line-clamp-2">{data.title}</p>
-                {data.description && (
-                    <p className="text-xs opacity-80 leading-snug line-clamp-2">{data.description}</p>
+            <a
+                href={data.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="block"
+            >
+                {data.image && !imgError && (
+                    <img
+                        src={data.image}
+                        alt={data.title}
+                        onError={() => setImgErrorUrl(data.url)}
+                        className="max-h-44 w-full object-cover"
+                    />
                 )}
-            </div>
-        </a>
+                <div className="p-2.5 flex flex-col gap-1">
+                    <div className="flex items-center gap-1.5 text-[11px] opacity-75">
+                        {data.favicon ? (
+                            <img src={data.favicon} alt="" className="w-3.5 h-3.5 rounded-sm shrink-0" />
+                        ) : (
+                            <ExternalLink size={12} className="shrink-0" />
+                        )}
+                        <span className="truncate">{data.siteName || hostname}</span>
+                    </div>
+                    <p className="text-sm font-semibold leading-snug line-clamp-2">{data.title}</p>
+                    {data.description && (
+                        <p className="text-xs opacity-80 leading-snug line-clamp-2">{data.description}</p>
+                    )}
+                </div>
+            </a>
+
+            <button
+                type="button"
+                title="Ẩn xem trước"
+                aria-label="Ẩn xem trước liên kết"
+                onClick={() => setDismissedUrl(url)}
+                className="absolute right-1.5 top-1.5 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full bg-black/50 text-white opacity-0 transition-opacity hover:bg-black/70 focus-visible:opacity-100 group-hover/preview:opacity-100"
+            >
+                <X size={13} />
+            </button>
+        </div>
     );
 }
