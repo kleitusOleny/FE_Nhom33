@@ -29,7 +29,7 @@ export function QuickActions({
         <div className="w-10 h-10 rounded-full bg-gray-100 hover:bg-blue-50 flex items-center justify-center transition">
           <BsBell size={18} />
         </div>
-        <span className="text-[11px] font-medium">Báo thức</span>
+        <span className="text-[11px] font-medium">Thông báo</span>
       </button>
 
       <button

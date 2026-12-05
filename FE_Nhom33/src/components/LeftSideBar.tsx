@@ -14,15 +14,54 @@ import { WebSocketEvent } from "@/socket/types/WebSoketMessage";
 import {
   openOrAddChatTarget,
   setCurrentTarget,
+  type ChatMessage,
   type ChatTarget,
 } from "@/store/slice/chatSlice";
 import type { AppDispatch, RootState } from "@/store/store";
 
+const formatLastMessage = (
+  message: ChatMessage | undefined,
+  currentUsername: string
+): string => {
+  if (!message?.mes) return "";
+
+  let preview = "";
+  try {
+    const parsed = JSON.parse(message.mes) as {
+      type?: string;
+      content?: string;
+      attachment?: unknown[];
+    } | null;
+    if (parsed && typeof parsed === "object") {
+      if (parsed.type === "sticker") {
+        preview = "[Sticker]";
+      } else if (typeof parsed.content === "string" && parsed.content.trim()) {
+        preview = parsed.content;
+      } else if (Array.isArray(parsed.attachment) && parsed.attachment.length > 0) {
+        preview = "[Tệp đính kèm]";
+      }
+    }
+  } catch {
+    preview = message.mes;
+  }
+
+  preview = preview
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/(\*\*|\*|\+\+)/g, "")
+    .replace(/^#{1,6}\s+|^>\s+/gm, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (!preview) return "";
+  return message.name === currentUsername ? `Bạn: ${preview}` : preview;
+};
+
 export default function LeftSideBar() {
   const dispatch = useDispatch<AppDispatch>();
-  const { userList, currentTarget, onlineUsers, loadingUserList } = useSelector(
+  const { userList, currentTarget, onlineUsers, loadingUserList, peopleHistory } = useSelector(
     (state: RootState) => state.chat
   );
+  const currentUsername = (localStorage.getItem("username") || "").trim();
 
   const [keyword, setKeyword] = useState("");
   const [_filterTab, setFilterTab] = useState<"priority" | "pinned">("priority");
@@ -292,6 +331,9 @@ export default function LeftSideBar() {
               const isSelected =
                 currentTarget?.name === chat.name &&
                 currentTarget?.type === chat.type;
+              const history = peopleHistory[chat.name];
+              const lastMessage =
+                history && history.length > 0 ? history[history.length - 1] : undefined;
 
               return (
                 <UserChatItem
@@ -299,6 +341,7 @@ export default function LeftSideBar() {
                   chat={chat}
                   isSelected={isSelected}
                   isOnline={Boolean(onlineUsers[chat.name])}
+                  lastMessageText={formatLastMessage(lastMessage, currentUsername)}
                   onSelect={handleSelectChat}
                 />
               );

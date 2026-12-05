@@ -5,6 +5,7 @@ interface UserChatItemProps {
   chat: ChatTarget;
   isSelected: boolean;
   isOnline?: boolean;
+  lastMessageText?: string;
   onSelect: (chat: ChatTarget) => void;
 }
 
@@ -12,6 +13,7 @@ export default function UserChatItem({
   chat,
   isSelected,
   isOnline = false,
+  lastMessageText,
   onSelect,
 }: UserChatItemProps) {
   return (
@@ -49,7 +51,9 @@ export default function UserChatItem({
             {DateUtil.formatChatTime(chat.actionTime)}
           </span>
         </div>
-        <p className="text-xs text-gray-500 truncate">Nhấn để trò chuyện...</p>
+        <p className="text-xs text-gray-500 truncate">
+          {lastMessageText || "Nhấp vào để trò chuyện"}
+        </p>
       </div>
     </div>
   );
