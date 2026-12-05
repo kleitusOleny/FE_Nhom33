@@ -1,3 +1,4 @@
+import { Pin, PinOff } from "lucide-react";
 import type { ChatTarget } from "@/store/slice/chatSlice";
 import { DateUtil } from "@/utils/DateUtil";
 
@@ -5,26 +6,30 @@ interface UserChatItemProps {
   chat: ChatTarget;
   isSelected: boolean;
   isOnline?: boolean;
+  isPinned?: boolean;
   avatarUrl?: string;
   displayName?: string;
   lastMessageText?: string;
   onSelect: (chat: ChatTarget) => void;
+  onTogglePin?: () => void;
 }
 
 export default function UserChatItem({
   chat,
   isSelected,
   isOnline = false,
+  isPinned = false,
   avatarUrl,
   displayName,
   lastMessageText,
   onSelect,
+  onTogglePin,
 }: UserChatItemProps) {
   const label = displayName || chat.name;
   return (
     <div
       onClick={() => onSelect(chat)}
-      className={`p-3.5 flex items-center gap-3 cursor-pointer transition ${
+      className={`group p-3.5 flex items-center gap-3 cursor-pointer transition ${
         isSelected
           ? "bg-blue-50/80 border-l-4 border-blue-600"
           : "hover:bg-gray-50"
@@ -64,9 +69,28 @@ export default function UserChatItem({
             {DateUtil.formatChatTime(chat.actionTime)}
           </span>
         </div>
-        <p className="text-xs text-gray-500 truncate">
-          {lastMessageText || "Nhấp vào để trò chuyện"}
-        </p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs text-gray-500 truncate">
+            {lastMessageText || "Nhấp vào để trò chuyện"}
+          </p>
+          {onTogglePin && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onTogglePin();
+              }}
+              title={isPinned ? "Bỏ ghim hội thoại" : "Ghim hội thoại"}
+              className={`shrink-0 p-1 rounded-full transition-opacity cursor-pointer ${
+                isPinned
+                  ? "opacity-100 text-amber-500 hover:bg-amber-50"
+                  : "opacity-0 group-hover:opacity-100 text-gray-400 hover:text-blue-600 hover:bg-gray-200/60"
+              }`}
+            >
+              {isPinned ? <PinOff size={13} /> : <Pin size={13} />}
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

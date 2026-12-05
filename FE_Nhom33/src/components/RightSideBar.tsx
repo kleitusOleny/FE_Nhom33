@@ -8,7 +8,7 @@ import {WebSocketEvent} from "@/socket/types/WebSoketMessage";
 import {chatSocketService} from "@/services/chatSocketService";
 import {extractFirstUrl} from "@/services/linkPreviewService";
 import {getAttachmentKind, getFileNameFromUrl} from "@/services/storageService";
-import {removeChatTarget, type ChatMessage} from "@/store/slice/chatSlice";
+import {removeChatTarget, togglePinChat, unpinMessage, type ChatMessage} from "@/store/slice/chatSlice";
 import type {AppDispatch, RootState} from "@/store/store";
 import {DateUtil} from "@/utils/DateUtil";
 import {isProfileMessage} from "@/utils/profileUtil";
@@ -71,7 +71,7 @@ function extractSharedFromMessages(messages: ChatMessage[]) {
 
 export default function RightSideBar() {
     const dispatch = useDispatch<AppDispatch>();
-    const {currentTarget, roomHistory, peopleHistory, onlineUsers, profiles} = useSelector((state: RootState) => state.chat);
+    const {currentTarget, roomHistory, peopleHistory, onlineUsers, profiles, pinnedMessages, pinnedChats} = useSelector((state: RootState) => state.chat);
 
     const [leaveError, setLeaveError] = useState<string | null>(null);
     const pendingLeaveRoomRef = useRef("");
@@ -123,6 +123,15 @@ export default function RightSideBar() {
     })) ?? [];
 
     const targetProfile = !isGroup ? profiles[currentTarget.name] : undefined;
+    const convKey = `${currentTarget.type}-${currentTarget.name}`;
+    const pinned = pinnedMessages[convKey] ?? [];
+    const isPinnedChat = pinnedChats.includes(convKey);
+    const handleTogglePinChat = () => {
+        dispatch(togglePinChat({name: currentTarget.name, type: currentTarget.type}));
+    };
+    const handleUnpin = (messageId: number) => {
+        dispatch(unpinMessage({key: convKey, messageId}));
+    };
 
     const isActive = isGroup ? true : (onlineUsers[currentTarget.name] ?? false);
 
@@ -144,6 +153,10 @@ export default function RightSideBar() {
                     media={media}
                     files={files}
                     links={links}
+                    pinned={pinned}
+                    isPinnedChat={isPinnedChat}
+                    onTogglePinChat={handleTogglePinChat}
+                    onUnpin={handleUnpin}
                     isActive={isActive}
                     onLeaveGroup={handleLeaveGroup}
                     leaveError={leaveError}
@@ -155,6 +168,10 @@ export default function RightSideBar() {
                     media={media}
                     files={files}
                     links={links}
+                    pinned={pinned}
+                    isPinnedChat={isPinnedChat}
+                    onTogglePinChat={handleTogglePinChat}
+                    onUnpin={handleUnpin}
                     isActive={isActive}
                 />)}
         </aside>);

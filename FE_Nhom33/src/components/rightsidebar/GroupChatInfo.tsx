@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { BsPeople, BsChevronDown, BsChevronUp } from "react-icons/bs";
+import type { PinnedMessage } from "@/store/slice/chatSlice";
 import {
   QuickActions,
   MediaSection,
   FilesSection,
   LinksSection,
+  PinnedSection,
   PrivacySection,
   type SharedFile,
   type SharedLink,
@@ -24,6 +26,10 @@ interface GroupChatInfoProps {
   media?: string[];
   files?: SharedFile[];
   links?: SharedLink[];
+  pinned?: PinnedMessage[];
+  isPinnedChat?: boolean;
+  onTogglePinChat?: () => void;
+  onUnpin?: (messageId: number) => void;
   isActive?: boolean;
   onLeaveGroup?: () => void;
   leaveError?: string | null;
@@ -35,11 +41,16 @@ export default function GroupChatInfo({
   media = [],
   files = [],
   links = [],
+  pinned = [],
+  isPinnedChat = false,
+  onTogglePinChat,
+  onUnpin,
   isActive = true,
   onLeaveGroup,
   leaveError,
 }: GroupChatInfoProps) {
   const [openMembers, setOpenMembers] = useState(true);
+  const [openPinned, setOpenPinned] = useState(false);
 
   return (
     <div className="flex-1 overflow-y-auto">
@@ -70,8 +81,19 @@ export default function GroupChatInfo({
             {isActive ? "Đang hoạt động" : "Không hoạt động"}
           </span>
         </div>
-        <QuickActions isGroup={true} />
+        <QuickActions
+          isGroup={true}
+          isPinnedChat={isPinnedChat}
+          onTogglePinChat={onTogglePinChat}
+        />
       </div>
+
+      <PinnedSection
+        pinned={pinned}
+        isOpen={openPinned}
+        onToggle={() => setOpenPinned((v) => !v)}
+        onUnpin={onUnpin}
+      />
 
       <div className="p-4 border-b border-gray-100">
         <button

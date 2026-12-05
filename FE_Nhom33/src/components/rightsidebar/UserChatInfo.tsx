@@ -1,4 +1,6 @@
-import { QuickActions, MediaSection, FilesSection, LinksSection, PrivacySection, type SharedFile, type SharedLink } from "./SharedSections.tsx";
+import { useState } from "react";
+import type { PinnedMessage } from "@/store/slice/chatSlice";
+import { QuickActions, MediaSection, FilesSection, LinksSection, PinnedSection, PrivacySection, type SharedFile, type SharedLink } from "./SharedSections.tsx";
 
 interface UserChatInfoProps {
     name?: string;
@@ -8,6 +10,10 @@ interface UserChatInfoProps {
     media?: string[];
     files?: SharedFile[];
     links?: SharedLink[];
+    pinned?: PinnedMessage[];
+    isPinnedChat?: boolean;
+    onTogglePinChat?: () => void;
+    onUnpin?: (messageId: number) => void;
     isActive?: boolean;
 }
 
@@ -19,8 +25,13 @@ export default function UserChatInfo({
     media = [],
     files = [],
     links = [],
+    pinned = [],
+    isPinnedChat = false,
+    onTogglePinChat,
+    onUnpin,
     isActive = true,
 }: UserChatInfoProps) {
+    const [openPinned, setOpenPinned] = useState(false);
     const label = displayName || name;
     return (<div className="flex-1 overflow-y-auto">
             <div className="p-6 flex flex-col items-center text-center border-b border-gray-100">
@@ -53,8 +64,18 @@ export default function UserChatInfo({
                     {isActive ? "Đang hoạt động" : "Không hoạt động"}
                 </span>
                 </div>
-                <QuickActions isGroup={false} />
+                <QuickActions
+                    isGroup={false}
+                    isPinnedChat={isPinnedChat}
+                    onTogglePinChat={onTogglePinChat}
+                />
             </div>
+            <PinnedSection
+                pinned={pinned}
+                isOpen={openPinned}
+                onToggle={() => setOpenPinned((v) => !v)}
+                onUnpin={onUnpin}
+            />
             <MediaSection media={media}/>
             <FilesSection files={files} />
             <LinksSection links={links} />

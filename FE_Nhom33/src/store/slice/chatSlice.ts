@@ -34,6 +34,54 @@ export interface RoomData {
   messages: ChatMessage[];
 }
 
+const PINNED_STORAGE_KEY = "chat_pinned_v1";
+const PINNED_CHATS_STORAGE_KEY = "chat_pinned_conversations_v1";
+
+export interface PinnedMessage {
+  id: number;
+  name: string;
+  mes: string;
+  createAt: string;
+}
+
+const loadPinnedMessages = (): Record<string, PinnedMessage[]> => {
+  try {
+    const raw = localStorage.getItem(PINNED_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+};
+
+const savePinnedMessages = (pinned: Record<string, PinnedMessage[]>) => {
+  try {
+    localStorage.setItem(PINNED_STORAGE_KEY, JSON.stringify(pinned));
+  } catch {
+    // Ignore storage quota errors
+  }
+};
+
+const loadPinnedChats = (): string[] => {
+  try {
+    const raw = localStorage.getItem(PINNED_CHATS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+const savePinnedChats = (pinned: string[]) => {
+  try {
+    localStorage.setItem(PINNED_CHATS_STORAGE_KEY, JSON.stringify(pinned));
+  } catch {
+    // Ignore storage quota errors
+  }
+};
+
 interface ChatState {
   userList: ChatTarget[];
   currentTarget: ChatTarget | null;
@@ -41,6 +89,8 @@ interface ChatState {
   roomHistory: Record<string, RoomData>;
   onlineUsers: Record<string, boolean>;
   profiles: Record<string, UserProfile>;
+  pinnedMessages: Record<string, PinnedMessage[]>;
+  pinnedChats: string[];
   loadingUserList: boolean;
   loadingMessages: boolean;
   error: string | null;
@@ -53,6 +103,8 @@ const initialState: ChatState = {
   roomHistory: {},
   onlineUsers: {},
   profiles: loadCachedProfiles(),
+  pinnedMessages: loadPinnedMessages(),
+  pinnedChats: loadPinnedChats(),
   loadingUserList: false,
   loadingMessages: false,
   error: null,
@@ -231,8 +283,46 @@ const chatSlice = createSlice({
       state.profiles[action.payload.username] = action.payload.profile;
       saveCachedProfiles(state.profiles);
     },
+    togglePinMessage(
+      state,
+      action: PayloadAction<{ key: string; message: PinnedMessage }>
+    ) {
+      const { key, message } = action.payload;
+      const list = state.pinnedMessages[key] ?? [];
+      const exists = list.some((m) => m.id === message.id);
+      state.pinnedMessages[key] = exists
+        ? list.filter((m) => m.id !== message.id)
+        : [message, ...list];
+      savePinnedMessages(state.pinnedMessages);
+    },
+    unpinMessage(
+      state,
+      action: PayloadAction<{ key: string; messageId: number }>
+    ) {
+      const { key, messageId } = action.payload;
+      const list = state.pinnedMessages[key];
+      if (!list) return;
+      state.pinnedMessages[key] = list.filter((m) => m.id !== messageId);
+      savePinnedMessages(state.pinnedMessages);
+    },
+    togglePinChat(
+      state,
+      action: PayloadAction<{ name: string; type: 0 | 1 }>
+    ) {
+      const key = `${action.payload.type}-${action.payload.name}`;
+      const exists = state.pinnedChats.includes(key);
+      state.pinnedChats = exists
+        ? state.pinnedChats.filter((k) => k !== key)
+        : [key, ...state.pinnedChats];
+      savePinnedChats(state.pinnedChats);
+    },
     resetChatState() {
-      return { ...initialState, profiles: loadCachedProfiles() };
+      return {
+        ...initialState,
+        profiles: loadCachedProfiles(),
+        pinnedMessages: loadPinnedMessages(),
+        pinnedChats: loadPinnedChats(),
+      };
     },
   },
 });
@@ -250,6 +340,9 @@ export const {
   addIncomingMessage,
   setUserOnlineStatus,
   setUserProfile,
+  togglePinMessage,
+  unpinMessage,
+  togglePinChat,
   resetChatState,
 } = chatSlice.actions;
 

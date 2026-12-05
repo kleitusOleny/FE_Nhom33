@@ -1,4 +1,4 @@
-import { User } from "lucide-react";
+import { Pin, PinOff, User } from "lucide-react";
 import { AttachmentBubble } from "./AttachmentBubble";
 import { LinkPreview } from "./LinkPreview";
 import { extractFirstUrl } from "@/services/linkPreviewService";
@@ -14,11 +14,15 @@ const renderMarkdown = (text: string) => (
 );
 
 interface MessageProps {
+    messageId?: number;
     rawMessage: string;
     isOwner: boolean;
     username: string;
     avatarUrl?: string;
     time: string;
+    isPinned?: boolean;
+    isHighlighted?: boolean;
+    onTogglePin?: () => void;
 }
 
 const extractMessageContent = (rawMessage: string): MessageContent => {
@@ -71,7 +75,17 @@ const formatTime = (time: string) => {
     return date.toLocaleTimeString("vi-VN", options);
 };
 
-export function Message({ rawMessage, isOwner, username, avatarUrl, time }: MessageProps) {
+export function Message({
+    messageId,
+    rawMessage,
+    isOwner,
+    username,
+    avatarUrl,
+    time,
+    isPinned = false,
+    isHighlighted = false,
+    onTogglePin,
+}: MessageProps) {
     const contentObj = extractMessageContent(rawMessage);
     if (contentObj.type === "profile") return null;
     if (!contentObj.content && contentObj.attachment.length === 0) return null;
@@ -79,9 +93,30 @@ export function Message({ rawMessage, isOwner, username, avatarUrl, time }: Mess
     const formattedTime = formatTime(time);
     const previewUrl = contentObj.type !== "sticker" ? extractFirstUrl(contentObj.content) : null;
 
+    const pinButton = onTogglePin ? (
+        <button
+            type="button"
+            onClick={onTogglePin}
+            title={isPinned ? "Bỏ ghim tin nhắn" : "Ghim tin nhắn"}
+            className={`self-center shrink-0 p-1.5 rounded-full transition-opacity cursor-pointer ${
+                isPinned
+                    ? "opacity-100 text-amber-500 bg-amber-50 hover:bg-amber-100"
+                    : "opacity-0 group-hover:opacity-100 text-gray-400 hover:text-indigo-600 hover:bg-gray-200/70"
+            }`}
+        >
+            {isPinned ? <PinOff size={14} /> : <Pin size={14} />}
+        </button>
+    ) : null;
+
     return (
-        <div className="w-full">
-            <div className={`flex gap-1 ${isOwner ? "justify-end" : "justify-start"}`}>
+        <div
+            id={messageId !== undefined ? `msg-${messageId}` : undefined}
+            className={`w-full group rounded-xl transition-colors duration-500 ${
+                isHighlighted ? "bg-amber-100/70 p-1" : ""
+            }`}
+        >
+            <div className={`flex items-end gap-1 ${isOwner ? "justify-end" : "justify-start"}`}>
+                {isOwner && pinButton}
                 {!isOwner && (
                     avatarUrl ? (
                         <img
@@ -175,6 +210,7 @@ export function Message({ rawMessage, isOwner, username, avatarUrl, time }: Mess
                         )}
                     </div>
                 </div>
+                {!isOwner && pinButton}
             </div>
         </div>
     );

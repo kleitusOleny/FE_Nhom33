@@ -1,4 +1,7 @@
 import { useState } from "react";
+import type { PinnedMessage } from "@/store/slice/chatSlice";
+import { DateUtil } from "@/utils/DateUtil";
+import { formatMessagePreview } from "@/utils/markdownUtil";
 import {
   BsBell,
   BsSearch,
@@ -16,9 +19,14 @@ import {
 
 export function QuickActions({
   isGroup = false,
-  onAddMember,}: {
+  isPinnedChat = false,
+  onAddMember,
+  onTogglePinChat,
+}: {
   isGroup?: boolean;
+  isPinnedChat?: boolean;
   onAddMember?: () => void;
+  onTogglePinChat?: () => void;
 }) {
   return (
     <div className="flex items-center justify-center gap-4 mt-5">
@@ -57,12 +65,21 @@ export function QuickActions({
 
       <button
         type="button"
-        className="flex flex-col items-center gap-1 text-gray-600 hover:text-blue-600 transition cursor-pointer"
+        onClick={onTogglePinChat}
+        className={`flex flex-col items-center gap-1 transition cursor-pointer ${
+          isPinnedChat ? "text-blue-600" : "text-gray-600 hover:text-blue-600"
+        }`}
       >
-        <div className="w-10 h-10 rounded-full bg-gray-100 hover:bg-blue-50 flex items-center justify-center transition">
+        <div
+          className={`w-10 h-10 rounded-full flex items-center justify-center transition ${
+            isPinnedChat ? "bg-blue-50 text-blue-600" : "bg-gray-100 hover:bg-blue-50"
+          }`}
+        >
           <BsPinAngle size={18} />
         </div>
-        <span className="text-[11px] font-medium">Ghim tin</span>
+        <span className="text-[11px] font-medium">
+          {isPinnedChat ? "Đã ghim" : "Ghim chat"}
+        </span>
       </button>
     </div>
   );
@@ -235,7 +252,75 @@ export function LinksSection({ links = [] }: { links?: SharedLink[] }) {
   );
 }
 
-// 5. Khối Tùy chọn & Bảo mật dùng chung
+// 5. Khối Tin nhắn đã ghim
+export function PinnedSection({
+  pinned = [],
+  isOpen,
+  onToggle,
+  onUnpin,
+}: {
+  pinned?: PinnedMessage[];
+  isOpen: boolean;
+  onToggle: () => void;
+  onUnpin?: (messageId: number) => void;
+}) {
+  return (
+    <div className="p-4 border-b border-gray-100">
+      <button
+        type="button"
+        onClick={onToggle}
+        className="w-full flex items-center justify-between text-sm font-semibold text-gray-700 hover:text-gray-900 cursor-pointer"
+      >
+        <div className="flex items-center gap-2">
+          <BsPinAngle size={17} className="text-amber-500" />
+          <span>Tin nhắn đã ghim ({pinned.length})</span>
+        </div>
+        {isOpen ? <BsChevronUp size={14} /> : <BsChevronDown size={14} />}
+      </button>
+
+      {isOpen && (
+        pinned.length === 0 ? (
+          <p className="mt-3 text-xs text-gray-400 text-center">
+            Chưa có tin nhắn nào được ghim
+          </p>
+        ) : (
+          <div className="mt-3 space-y-2 text-xs">
+            {pinned.map((item) => (
+              <div
+                key={item.id}
+                className="flex items-start justify-between gap-2 p-2 rounded-lg bg-amber-50/70 border border-amber-100"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-1 mb-0.5">
+                    <span className="font-semibold text-amber-800 truncate">{item.name}</span>
+                    <span className="text-[10px] text-gray-400 shrink-0">
+                      {DateUtil.formatChatTime(item.createAt)}
+                    </span>
+                  </div>
+                  <p className="text-gray-700 break-words line-clamp-2">
+                    {formatMessagePreview(item.mes) || "Tin nhắn đã ghim"}
+                  </p>
+                </div>
+                {onUnpin && (
+                  <button
+                    type="button"
+                    onClick={() => onUnpin(item.id)}
+                    title="Bỏ ghim"
+                    className="text-[11px] text-gray-400 hover:text-red-500 shrink-0 cursor-pointer"
+                  >
+                    Bỏ
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        )
+      )}
+    </div>
+  );
+}
+
+// 6. Khối Tùy chọn & Bảo mật dùng chung
 export function PrivacySection({
   isGroup = false,
   onLeaveGroup,

@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent, ClipboardEvent, KeyboardEvent } from "react";
-import { useSelector } from "react-redux";
-import type { RootState } from "@/store/store";
+import { useDispatch, useSelector } from "react-redux";
+import { togglePinMessage, unpinMessage } from "@/store/slice/chatSlice";
+import type { AppDispatch, RootState } from "@/store/store";
 import {
+    ChevronDown,
+    ChevronUp,
     FileText,
     Image,
     Loader2,
     Menu,
     PanelRight,
+    Pin,
     SendHorizonal,
     Smile,
     Sticker,
@@ -22,6 +26,7 @@ import { useUpload } from "@/hooks/useUpload";
 import { validateAttachment } from "@/services/storageService";
 import type { AttachmentValue, UserProfile } from "@/types/Message";
 import {
+    formatMessagePreview,
     htmlToMarkdown,
     MARKDOWN_PROSE_CLASS,
 } from "@/utils/markdownUtil";
@@ -88,9 +93,25 @@ export function ChatInterface({
     const [openStickerPicker, setOpenStickerPicker] = useState(false);
     const [openEmojiPicker, setOpenEmojiPicker] = useState(false);
     const [uploadError, setUploadError] = useState("");
+    const [showAllPinned, setShowAllPinned] = useState(false);
+    const [highlightedMsgId, setHighlightedMsgId] = useState<number | null>(null);
     const { progress, isUploading, startMultipleUpload } = useUpload();
+    const dispatch = useDispatch<AppDispatch>();
     const profiles = useSelector((state: RootState) => state.chat.profiles);
+    const pinnedMap = useSelector((state: RootState) => state.chat.pinnedMessages);
     const myProfile = currentUsername ? profiles[currentUsername] : undefined;
+    const convKey = currentTarget ? `${currentTarget.type}-${currentTarget.name}` : "";
+    const pinnedList = convKey ? (pinnedMap[convKey] ?? []) : [];
+
+    const scrollToMessage = (messageId: number) => {
+        const el = document.getElementById(`msg-${messageId}`);
+        if (!el) return;
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        setHighlightedMsgId(messageId);
+        setTimeout(() => {
+            setHighlightedMsgId((cur) => (cur === messageId ? null : cur));
+        }, 1500);
+    };
 
     useEffect(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -282,6 +303,80 @@ export function ChatInterface({
                 </div>
             </div>
 
+            {/* Pinned Messages Banner */}
+            {pinnedList.length > 0 && (
+                <div className="border-b border-amber-200 bg-amber-50/90 px-3 py-2 text-xs text-gray-800">
+                    <div className="flex items-center justify-between gap-2">
+                        <button
+                            type="button"
+                            onClick={() => scrollToMessage(pinnedList[0].id)}
+                            className="flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer"
+                        >
+                            <Pin size={14} className="shrink-0 text-amber-600" />
+                            <div className="min-w-0 flex-1">
+                                <span className="font-semibold text-amber-800 mr-1.5">
+                                    {pinnedList[0].name === currentUsername
+                                        ? "Bạn"
+                                        : profiles[pinnedList[0].name]?.displayName || pinnedList[0].name}:
+                                </span>
+                                <span className="truncate text-gray-700">
+                                    {formatMessagePreview(pinnedList[0].mes) || "Tin nhắn đã ghim"}
+                                </span>
+                            </div>
+                        </button>
+                        <div className="flex items-center gap-1 shrink-0">
+                            {pinnedList.length > 1 && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowAllPinned((prev) => !prev)}
+                                    className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] font-medium text-amber-700 hover:bg-amber-100 cursor-pointer"
+                                >
+                                    <span>+{pinnedList.length - 1}</span>
+                                    {showAllPinned ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                onClick={() => dispatch(unpinMessage({ key: convKey, messageId: pinnedList[0].id }))}
+                                title="Bỏ ghim"
+                                className="rounded p-1 text-gray-500 hover:bg-amber-100 hover:text-gray-700 cursor-pointer"
+                            >
+                                <X size={13} />
+                            </button>
+                        </div>
+                    </div>
+
+                    {showAllPinned && pinnedList.length > 1 && (
+                        <div className="mt-2 space-y-1 border-t border-amber-200/70 pt-2 max-h-32 overflow-y-auto">
+                            {pinnedList.slice(1).map((item) => (
+                                <div key={item.id} className="flex items-center justify-between gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => scrollToMessage(item.id)}
+                                        className="min-w-0 flex-1 truncate text-left hover:underline cursor-pointer"
+                                    >
+                                        <span className="font-semibold text-amber-800 mr-1">
+                                            {item.name === currentUsername
+                                                ? "Bạn"
+                                                : profiles[item.name]?.displayName || item.name}:
+                                        </span>
+                                        <span>{formatMessagePreview(item.mes) || "Tin nhắn đã ghim"}</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => dispatch(unpinMessage({ key: convKey, messageId: item.id }))}
+                                        title="Bỏ ghim"
+                                        className="rounded p-0.5 text-gray-400 hover:text-gray-700 cursor-pointer"
+                                    >
+                                        <X size={12} />
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </div>
+            )}
+
             {/* Messages */}
             <div className="flex-1 overflow-y-auto overflow-x-hidden flex flex-col gap-1 w-full bg-gray-300/50 p-2">
                 <div className="mt-auto" />
@@ -292,9 +387,11 @@ export function ChatInterface({
 
                 {messages.map((message) => {
                     const senderProfile = profiles[message.name];
+                    const isPinned = pinnedList.some((p) => p.id === message.id);
                     return (
                         <Message
                             key={message.id}
+                            messageId={message.id}
                             rawMessage={message.mes}
                             isOwner={message.name === currentUsername}
                             username={
@@ -304,6 +401,21 @@ export function ChatInterface({
                             }
                             avatarUrl={senderProfile?.avatar}
                             time={message.createAt}
+                            isPinned={isPinned}
+                            isHighlighted={highlightedMsgId === message.id}
+                            onTogglePin={() =>
+                                dispatch(
+                                    togglePinMessage({
+                                        key: convKey,
+                                        message: {
+                                            id: message.id,
+                                            name: message.name,
+                                            mes: message.mes,
+                                            createAt: message.createAt,
+                                        },
+                                    })
+                                )
+                            }
                         />
                     );
                 })}

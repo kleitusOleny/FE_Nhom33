@@ -119,3 +119,32 @@ export const htmlToMarkdown = (html: string): string => {
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 };
+
+export const formatMessagePreview = (rawMes: string): string => {
+  if (!rawMes) return "";
+  let preview = rawMes;
+  try {
+    const parsed = JSON.parse(rawMes) as {
+      type?: string;
+      content?: string;
+      attachment?: unknown[];
+    } | null;
+    if (parsed && typeof parsed === "object") {
+      if (parsed.type === "sticker") return "[Sticker]";
+      if (typeof parsed.content === "string" && parsed.content.trim()) {
+        preview = parsed.content;
+      } else if (Array.isArray(parsed.attachment) && parsed.attachment.length > 0) {
+        return "[Tệp đính kèm]";
+      }
+    }
+  } catch {
+
+  }
+
+  return preview
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/(\*\*|\*|\+\+)/g, "")
+    .replace(/^#{1,6}\s+|^>\s+/gm, "")
+    .replace(/\s+/g, " ")
+    .trim();
+};
