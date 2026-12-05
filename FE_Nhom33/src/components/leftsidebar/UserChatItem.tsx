@@ -5,6 +5,8 @@ interface UserChatItemProps {
   chat: ChatTarget;
   isSelected: boolean;
   isOnline?: boolean;
+  avatarUrl?: string;
+  displayName?: string;
   lastMessageText?: string;
   onSelect: (chat: ChatTarget) => void;
 }
@@ -13,9 +15,12 @@ export default function UserChatItem({
   chat,
   isSelected,
   isOnline = false,
+  avatarUrl,
+  displayName,
   lastMessageText,
   onSelect,
 }: UserChatItemProps) {
+  const label = displayName || chat.name;
   return (
     <div
       onClick={() => onSelect(chat)}
@@ -26,9 +31,17 @@ export default function UserChatItem({
       }`}
     >
       <div className="relative shrink-0">
-        <div className="w-11 h-11 rounded-full flex items-center justify-center font-bold text-sm text-white shadow-xs bg-gradient-to-tr from-blue-600 to-cyan-500">
-          {chat.name.charAt(0).toUpperCase()}
-        </div>
+        {avatarUrl ? (
+          <img
+            src={avatarUrl}
+            alt={label}
+            className="w-11 h-11 rounded-full object-cover border border-gray-200 shadow-xs"
+          />
+        ) : (
+          <div className="w-11 h-11 rounded-full flex items-center justify-center font-bold text-sm text-white shadow-xs bg-gradient-to-tr from-blue-600 to-cyan-500">
+            {label.charAt(0).toUpperCase()}
+          </div>
+        )}
         <span
           className={`absolute bottom-0 right-0 w-3 h-3 border-2 border-white rounded-full ${
             isOnline ? "bg-emerald-500" : "bg-gray-400"
@@ -45,7 +58,7 @@ export default function UserChatItem({
                 : "font-medium text-gray-800"
             }`}
           >
-            {chat.name}
+            {label}
           </h4>
           <span className="text-[11px] text-gray-400">
             {DateUtil.formatChatTime(chat.actionTime)}

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent, ClipboardEvent, KeyboardEvent } from "react";
+import { useSelector } from "react-redux";
+import type { RootState } from "@/store/store";
 import {
     FileText,
     Image,
@@ -18,7 +20,7 @@ import StickerPicker from "./StickerPicker";
 import EmojiCustomPicker from "./EmojiCustomPicker";
 import { useUpload } from "@/hooks/useUpload";
 import { validateAttachment } from "@/services/storageService";
-import type { AttachmentValue } from "@/types/Message";
+import type { AttachmentValue, UserProfile } from "@/types/Message";
 import {
     htmlToMarkdown,
     MARKDOWN_PROSE_CLASS,
@@ -55,8 +57,17 @@ interface ChatInterfaceProps {
 const makePayload = (
     type: "chat" | "sticker" | "attachment",
     content: string,
-    attachment: AttachmentValue[] = []
-) => JSON.stringify({ type, content, attachment });
+    attachment: AttachmentValue[] = [],
+    senderProfile?: UserProfile
+) =>
+    JSON.stringify({
+        type,
+        content,
+        attachment,
+        ...(senderProfile && (senderProfile.avatar || senderProfile.displayName)
+            ? { senderProfile }
+            : {}),
+    });
 
 export function ChatInterface({
     currentTarget,
@@ -70,6 +81,7 @@ export function ChatInterface({
     const editorRef = useRef<HTMLDivElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const messagesEndRef = useRef<HTMLDivElement>(null);
+    const sendingRef = useRef(false);
 
     const [hasContent, setHasContent] = useState(false);
     const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
@@ -77,6 +89,8 @@ export function ChatInterface({
     const [openEmojiPicker, setOpenEmojiPicker] = useState(false);
     const [uploadError, setUploadError] = useState("");
     const { progress, isUploading, startMultipleUpload } = useUpload();
+    const profiles = useSelector((state: RootState) => state.chat.profiles);
+    const myProfile = currentUsername ? profiles[currentUsername] : undefined;
 
     useEffect(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -167,41 +181,46 @@ export function ChatInterface({
     };
 
     const handleSend = async () => {
-        if (isUploading) return;
+        if (isUploading || sendingRef.current) return;
 
         const text = htmlToMarkdown(editorRef.current?.innerHTML ?? "");
         if (!text && pendingFiles.length === 0) return;
 
-        setUploadError("");
-        let attachments: AttachmentValue[] = [];
+        sendingRef.current = true;
+        try {
+            setUploadError("");
+            let attachments: AttachmentValue[] = [];
 
-        if (pendingFiles.length > 0) {
-            const result = await startMultipleUpload(
-                "chat",
-                pendingFiles.map((item) => item.file)
-            );
+            if (pendingFiles.length > 0) {
+                const result = await startMultipleUpload(
+                    "chat",
+                    pendingFiles.map((item) => item.file)
+                );
 
-            if (!result.result) {
-                setUploadError(result.message);
-                return;
+                if (!result.result) {
+                    setUploadError(result.message);
+                    return;
+                }
+
+                attachments = result.attachments;
+                if (result.errors.length > 0) {
+                    setUploadError(result.message);
+                }
+
+                pendingFiles.forEach((item) => URL.revokeObjectURL(item.url));
             }
 
-            attachments = result.attachments;
-            if (result.errors.length > 0) {
-                setUploadError(result.message);
-            }
+            const type = attachments.length > 0 ? "attachment" : "chat";
+            onSend(makePayload(type, text, attachments, myProfile));
 
-            pendingFiles.forEach((item) => URL.revokeObjectURL(item.url));
+            if (editorRef.current) editorRef.current.innerHTML = "";
+            setHasContent(false);
+            setPendingFiles([]);
+            setOpenStickerPicker(false);
+            setOpenEmojiPicker(false);
+        } finally {
+            sendingRef.current = false;
         }
-
-        const type = attachments.length > 0 ? "attachment" : "chat";
-        onSend(makePayload(type, text, attachments));
-
-        if (editorRef.current) editorRef.current.innerHTML = "";
-        setHasContent(false);
-        setPendingFiles([]);
-        setOpenStickerPicker(false);
-        setOpenEmojiPicker(false);
     };
 
     if (!currentTarget) {
@@ -220,7 +239,11 @@ export function ChatInterface({
         );
     }
 
-    const targetLabel = currentTarget.name === currentUsername ? "My Document" : currentTarget.name;
+    const targetProfile = currentTarget.type === 0 ? profiles[currentTarget.name] : undefined;
+    const targetLabel =
+        currentTarget.name === currentUsername
+            ? "My Document"
+            : targetProfile?.displayName || currentTarget.name;
 
     return (
         <div className="py-0 flex flex-col h-full">
@@ -232,9 +255,17 @@ export function ChatInterface({
                         onClick={onOpenMenu}
                         className="lg:hidden mr-1 text-gray-600 hover:text-black p-2 rounded-full active:bg-gray-200"
                     />
-                    <div className="w-12 h-12 rounded-full border p-2 border-black bg-gray-150 flex justify-center items-center">
-                        <User />
-                    </div>
+                    {targetProfile?.avatar ? (
+                        <img
+                            src={targetProfile.avatar}
+                            alt={targetLabel}
+                            className="w-12 h-12 rounded-full object-cover border border-gray-200"
+                        />
+                    ) : (
+                        <div className="w-12 h-12 rounded-full border p-2 border-black bg-gray-150 flex justify-center items-center">
+                            <User />
+                        </div>
+                    )}
                     <div>
                         <p className="font-semibold text-lg">{targetLabel}</p>
                         {currentTarget.type === 1 && (
@@ -259,15 +290,23 @@ export function ChatInterface({
                     <p className="text-center text-gray-500 mt-10">Bắt đầu cuộc trò chuyện...</p>
                 )}
 
-                {messages.map((message) => (
-                    <Message
-                        key={message.id}
-                        rawMessage={message.mes}
-                        isOwner={message.name === currentUsername}
-                        username={message.name === currentUsername ? "Bạn" : message.name}
-                        time={message.createAt}
-                    />
-                ))}
+                {messages.map((message) => {
+                    const senderProfile = profiles[message.name];
+                    return (
+                        <Message
+                            key={message.id}
+                            rawMessage={message.mes}
+                            isOwner={message.name === currentUsername}
+                            username={
+                                message.name === currentUsername
+                                    ? "Bạn"
+                                    : senderProfile?.displayName || message.name
+                            }
+                            avatarUrl={senderProfile?.avatar}
+                            time={message.createAt}
+                        />
+                    );
+                })}
                 <div ref={messagesEndRef} />
             </div>
 
@@ -382,7 +421,7 @@ export function ChatInterface({
                                 {openStickerPicker && (
                                     <StickerPicker
                                         onSelect={(src) => {
-                                            onSend(makePayload("sticker", src));
+                                            onSend(makePayload("sticker", src, [], myProfile));
                                             setOpenStickerPicker(false);
                                         }}
                                         onClose={() => setOpenStickerPicker(false)}

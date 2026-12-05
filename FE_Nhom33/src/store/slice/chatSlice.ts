@@ -1,4 +1,10 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
+import type { UserProfile } from "@/types/Message";
+import {
+  extractProfilesFromMessages,
+  loadCachedProfiles,
+  saveCachedProfiles,
+} from "@/utils/profileUtil";
 
 export interface ChatTarget {
   name: string;
@@ -34,6 +40,7 @@ interface ChatState {
   peopleHistory: Record<string, ChatMessage[]>;
   roomHistory: Record<string, RoomData>;
   onlineUsers: Record<string, boolean>;
+  profiles: Record<string, UserProfile>;
   loadingUserList: boolean;
   loadingMessages: boolean;
   error: string | null;
@@ -45,9 +52,22 @@ const initialState: ChatState = {
   peopleHistory: {},
   roomHistory: {},
   onlineUsers: {},
+  profiles: loadCachedProfiles(),
   loadingUserList: false,
   loadingMessages: false,
   error: null,
+};
+
+const mergeProfiles = (
+  state: ChatState,
+  extracted: Record<string, UserProfile>
+) => {
+  const entries = Object.entries(extracted);
+  if (entries.length === 0) return;
+  for (const [username, profile] of entries) {
+    state.profiles[username] = { ...state.profiles[username], ...profile };
+  }
+  saveCachedProfiles(state.profiles);
 };
 
 const chatSlice = createSlice({
@@ -117,6 +137,7 @@ const chatSlice = createSlice({
       const sorted = [...action.payload.messages].sort((a, b) => a.id - b.id);
       state.peopleHistory[action.payload.targetName] = sorted;
       state.loadingMessages = false;
+      mergeProfiles(state, extractProfilesFromMessages(sorted));
     },
     setRoomHistory(state, action: PayloadAction<RoomData>) {
       const sorted = [...action.payload.messages].sort((a, b) => a.id - b.id);
@@ -125,6 +146,7 @@ const chatSlice = createSlice({
         messages: sorted,
       };
       state.loadingMessages = false;
+      mergeProfiles(state, extractProfilesFromMessages(sorted));
       const target = state.userList.find(
         (c) => c.type === 1 && c.name === action.payload.name
       );
@@ -148,10 +170,27 @@ const chatSlice = createSlice({
     ) {
       const { targetName, type, message } = action.payload;
 
+      const upsertMessage = (list: ChatMessage[]) => {
+        const optimisticIdx =
+          message.id > 0
+            ? list.findIndex(
+                (m) => m.id < 0 && m.name === message.name && m.mes === message.mes
+              )
+            : -1;
+        if (optimisticIdx !== -1) {
+          list[optimisticIdx] = message;
+          return;
+        }
+        if (message.id > 0 && list.some((m) => m.id === message.id)) {
+          return;
+        }
+        list.push(message);
+      };
+
       if (type === 1) {
         const room = state.roomHistory[targetName];
         if (room) {
-          room.messages.push(message);
+          upsertMessage(room.messages);
         } else {
           state.roomHistory[targetName] = {
             name: targetName,
@@ -161,9 +200,10 @@ const chatSlice = createSlice({
         }
       } else {
         const list = state.peopleHistory[targetName] ?? [];
-        list.push(message);
+        upsertMessage(list);
         state.peopleHistory[targetName] = list;
       }
+      mergeProfiles(state, extractProfilesFromMessages([message]));
 
       const existing = state.userList.find(
         (c) => c.type === type && c.name === targetName
@@ -184,8 +224,15 @@ const chatSlice = createSlice({
     ) {
       state.onlineUsers[action.payload.username] = action.payload.status;
     },
+    setUserProfile(
+      state,
+      action: PayloadAction<{ username: string; profile: UserProfile }>
+    ) {
+      state.profiles[action.payload.username] = action.payload.profile;
+      saveCachedProfiles(state.profiles);
+    },
     resetChatState() {
-      return initialState;
+      return { ...initialState, profiles: loadCachedProfiles() };
     },
   },
 });
@@ -202,6 +249,7 @@ export const {
   setRoomHistory,
   addIncomingMessage,
   setUserOnlineStatus,
+  setUserProfile,
   resetChatState,
 } = chatSlice.actions;
 

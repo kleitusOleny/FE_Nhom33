@@ -11,6 +11,7 @@ import SettingsModal from "@/components/settings/SettingsModal.tsx";
 import { chatSocketService } from "@/services/chatSocketService";
 import { WebsocketInstance } from "@/socket/WebsocketInstance";
 import { WebSocketEvent } from "@/socket/types/WebSoketMessage";
+import { isProfileMessage } from "@/utils/profileUtil";
 import {
   openOrAddChatTarget,
   setCurrentTarget,
@@ -58,7 +59,7 @@ const formatLastMessage = (
 
 export default function LeftSideBar() {
   const dispatch = useDispatch<AppDispatch>();
-  const { userList, currentTarget, onlineUsers, loadingUserList, peopleHistory } = useSelector(
+  const { userList, currentTarget, onlineUsers, loadingUserList, peopleHistory, profiles } = useSelector(
     (state: RootState) => state.chat
   );
   const currentUsername = (localStorage.getItem("username") || "").trim();
@@ -332,8 +333,12 @@ export default function LeftSideBar() {
                 currentTarget?.name === chat.name &&
                 currentTarget?.type === chat.type;
               const history = peopleHistory[chat.name];
+              const visibleMessages = history?.filter((m) => !isProfileMessage(m.mes));
               const lastMessage =
-                history && history.length > 0 ? history[history.length - 1] : undefined;
+                visibleMessages && visibleMessages.length > 0
+                  ? visibleMessages[visibleMessages.length - 1]
+                  : undefined;
+              const profile = profiles[chat.name];
 
               return (
                 <UserChatItem
@@ -341,6 +346,8 @@ export default function LeftSideBar() {
                   chat={chat}
                   isSelected={isSelected}
                   isOnline={Boolean(onlineUsers[chat.name])}
+                  avatarUrl={profile?.avatar}
+                  displayName={profile?.displayName}
                   lastMessageText={formatLastMessage(lastMessage, currentUsername)}
                   onSelect={handleSelectChat}
                 />
