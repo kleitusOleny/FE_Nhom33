@@ -12,6 +12,7 @@ import {
     getAttachmentKind,
     getFileNameFromUrl,
 } from "@/services/storageService";
+import { openImageViewer } from "@/utils/imageViewer";
 import type { AttachmentValue, MessageAttachment } from "@/types/Message";
 
 const getFileIcon = (name: string) => {
@@ -37,15 +38,23 @@ const getFileIcon = (name: string) => {
 
 interface AttachmentBubbleProps {
     value: AttachmentValue;
+    /** Danh sách ảnh trong hội thoại để chuyển ảnh qua lại trong trình xem. */
+    imageList?: string[];
 }
 
-export function AttachmentBubble({ value }: AttachmentBubbleProps) {
+export function AttachmentBubble({ value, imageList }: AttachmentBubbleProps) {
     const attachment: MessageAttachment = typeof value === "string" ? { url: value } : value;
     const kind = attachment.kind ?? getAttachmentKind(attachment.url);
     const name = attachment.name ?? getFileNameFromUrl(attachment.url);
 
     const handleDownload = () => {
         void downloadAttachment(attachment.url, name);
+    };
+
+    const handleOpenImage = () => {
+        const list = imageList && imageList.length > 0 ? imageList : [attachment.url];
+        const index = list.indexOf(attachment.url);
+        openImageViewer(list, index >= 0 ? index : 0);
     };
 
     if (kind === "image") {
@@ -57,7 +66,7 @@ export function AttachmentBubble({ value }: AttachmentBubbleProps) {
                     title={name}
                     loading="lazy"
                     className="max-w-full cursor-zoom-in rounded-lg"
-                    onClick={() => window.open(attachment.url, "_blank", "noopener,noreferrer")}
+                    onClick={handleOpenImage}
                 />
                 <button
                     type="button"

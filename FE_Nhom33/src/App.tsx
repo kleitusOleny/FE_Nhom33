@@ -2,6 +2,7 @@ import { RouterProvider } from "react-router-dom";
 import { useEffect } from "react";
 import { router } from "./route/Router";
 import { Toaster } from "@/components/common/Toaster";
+import { ImageViewer } from "@/components/common/ImageViewer";
 
 function App() {
     useEffect(() => {
@@ -24,6 +25,7 @@ function App() {
         <>
             <RouterProvider router={router} />
             <Toaster />
+            <ImageViewer />
         </>
     );
 }
