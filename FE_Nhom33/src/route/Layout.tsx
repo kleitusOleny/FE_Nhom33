@@ -3,6 +3,7 @@ import { Outlet, useLocation } from "react-router-dom";
 import RightSideBar from "../components/RightSideBar.tsx";
 import LeftSideBar from "@/components/LeftSideBar.tsx";
 import { useChatSocket } from "@/hooks/useChatSocket";
+import { ConnectionStatusOverlay } from "@/components/common/ConnectionStatusOverlay";
 
 export interface LayoutOutletContext {
   showRightSidebar: boolean;
@@ -14,10 +15,15 @@ export default function Layout() {
   const [showRightSidebar, setShowRightSidebar] = useState(true);
 
   const isAuthPage = location.pathname === "/login" || location.pathname === "/register";
+  const isBarePage =
+    isAuthPage ||
+    location.pathname === "/" ||
+    location.pathname === "/privacy" ||
+    location.pathname === "/about";
 
-  useChatSocket(!isAuthPage);
+  useChatSocket(!isBarePage);
 
-  if (isAuthPage) {return <Outlet />;}
+  if (isBarePage) {return <Outlet />;}
 
   const outletContext: LayoutOutletContext = {
     showRightSidebar,
@@ -37,6 +43,7 @@ export default function Layout() {
           <RightSideBar />
         </div>
       )}
+      <ConnectionStatusOverlay />
     </div>
   );
 }

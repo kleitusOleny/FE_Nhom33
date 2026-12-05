@@ -1,11 +1,28 @@
-import { useEffect, useRef, useState } from "react";
-import type { ChangeEvent, KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { ChangeEvent, ClipboardEvent, KeyboardEvent } from "react";
+import { useDispatch, useSelector } from "react-redux";
+import { togglePinMessage, unpinMessage } from "@/store/slice/chatSlice";
 import {
+    conversationKey,
+    markRead,
+    toggleMuteConversation,
+} from "@/store/slice/unreadSlice";
+import { toast } from "@/utils/toast";
+import type { AppDispatch, RootState } from "@/store/store";
+import {
+    Bell,
+    BellOff,
+    ChevronDown,
+    ChevronUp,
+    CornerUpLeft,
     FileText,
+    Film,
     Image,
     Loader2,
     Menu,
     PanelRight,
+    Pin,
+    Search,
     SendHorizonal,
     Smile,
     Sticker,
@@ -15,14 +32,16 @@ import {
 import { Message } from "./Message";
 import { ChatToolBar } from "./ChatToolBar";
 import StickerPicker from "./StickerPicker";
+import GifPicker from "./GifPicker";
 import EmojiCustomPicker from "./EmojiCustomPicker";
 import { useUpload } from "@/hooks/useUpload";
-import { validateAttachment } from "@/services/storageService";
-import type { AttachmentValue } from "@/types/Message";
+import { validateAttachment, getAttachmentKind } from "@/services/storageService";
+import { fetchFirstGif } from "@/services/giphyService";
+import type { AttachmentValue, ReplyReference, UserProfile } from "@/types/Message";
 import {
-    hasMarkdownSyntax,
+    formatMessagePreview,
+    htmlToMarkdown,
     MARKDOWN_PROSE_CLASS,
-    markdownToHtml,
 } from "@/utils/markdownUtil";
 
 interface ChatTarget {
@@ -48,83 +67,222 @@ interface ChatInterfaceProps {
     messages: ChatMessage[];
     currentUsername: string;
     onSend: (rawMessage: string) => void;
+    onForward?: (rawMessage: string) => void;
     closeTabState: boolean;
     onCloseTab: () => void;
     onOpenMenu: () => void;
 }
 
+/** Gom toàn bộ ảnh trong hội thoại để trình xem ảnh chuyển qua lại được. */
+const collectImageUrls = (messages: ChatMessage[]): string[] => {
+    const urls: string[] = [];
+    messages.forEach((message) => {
+        if (!message.mes) return;
+        try {
+            const parsed = JSON.parse(message.mes) as {
+                type?: string;
+                attachment?: Array<string | { url?: string; kind?: string }>;
+            };
+            if (parsed?.type !== "attachment" || !Array.isArray(parsed.attachment)) return;
+            parsed.attachment.forEach((item) => {
+                const url = typeof item === "string" ? item : item?.url;
+                if (!url) return;
+                const kind = typeof item === "object" && item?.kind ? item.kind : getAttachmentKind(url);
+                if (kind === "image" && !urls.includes(url)) urls.push(url);
+            });
+        } catch {
+            // Tin nhắn văn bản thường
+        }
+    });
+    return urls;
+};
+
 const makePayload = (
     type: "chat" | "sticker" | "attachment",
     content: string,
-    attachment: AttachmentValue[] = []
-) => JSON.stringify({ type, content, attachment });
+    attachment: AttachmentValue[] = [],
+    senderProfile?: UserProfile,
+    replyTo?: ReplyReference | null
+) =>
+    JSON.stringify({
+        type,
+        content,
+        attachment,
+        ...(senderProfile && (senderProfile.avatar || senderProfile.displayName)
+            ? { senderProfile }
+            : {}),
+        ...(replyTo ? { replyTo } : {}),
+    });
+
+/** Lấy phần văn bản của tin nhắn để tìm kiếm và trích dẫn. */
+const getSearchableText = (rawMessage: string): string => {
+    if (!rawMessage) return "";
+    try {
+        const parsed = JSON.parse(rawMessage) as { type?: string; content?: string };
+        if (parsed?.type === "sticker") return "";
+        return typeof parsed.content === "string" ? parsed.content : "";
+    } catch {
+        return rawMessage;
+    }
+};
 
 export function ChatInterface({
     currentTarget,
     messages,
     currentUsername,
     onSend,
+    onForward,
     closeTabState,
     onCloseTab,
     onOpenMenu,
 }: ChatInterfaceProps) {
-    const textareaRef = useRef<HTMLTextAreaElement>(null);
+    const editorRef = useRef<HTMLDivElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const messagesEndRef = useRef<HTMLDivElement>(null);
+    const sendingRef = useRef(false);
 
     const [hasContent, setHasContent] = useState(false);
-    const [inputText, setInputText] = useState("");
     const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
     const [openStickerPicker, setOpenStickerPicker] = useState(false);
+    const [openGifPicker, setOpenGifPicker] = useState(false);
+    const [isDraggingFile, setIsDraggingFile] = useState(false);
+    const [replyTarget, setReplyTarget] = useState<ReplyReference | null>(null);
+    const [searchOpen, setSearchOpen] = useState(false);
+    const [searchTerm, setSearchTerm] = useState("");
+    const [searchIndex, setSearchIndex] = useState(0);
     const [openEmojiPicker, setOpenEmojiPicker] = useState(false);
     const [uploadError, setUploadError] = useState("");
+    const [showAllPinned, setShowAllPinned] = useState(false);
+    const [highlightedMsgId, setHighlightedMsgId] = useState<number | null>(null);
     const { progress, isUploading, startMultipleUpload } = useUpload();
+    const dispatch = useDispatch<AppDispatch>();
+    const profiles = useSelector((state: RootState) => state.chat.profiles);
+    const pinnedMap = useSelector((state: RootState) => state.chat.pinnedMessages);
+    const myProfile = currentUsername ? profiles[currentUsername] : undefined;
+    const convKey = currentTarget ? `${currentTarget.type}-${currentTarget.name}` : "";
+    const pinnedList = convKey ? (pinnedMap[convKey] ?? []) : [];
+    const messageImageUrls = useMemo(() => collectImageUrls(messages), [messages]);
+    const isMuted = useSelector((state: RootState) =>
+        state.unread.muted.includes(conversationKey(currentTarget?.type ?? 0, currentTarget?.name ?? ""))
+    );
+
+    // Đánh dấu đã đọc mỗi khi mở hội thoại hoặc có tin mới
+    useEffect(() => {
+        if (!currentTarget) return;
+        dispatch(markRead({ key: conversationKey(currentTarget.type, currentTarget.name) }));
+    }, [currentTarget, messages.length, dispatch]);
+
+    const scrollToMessage = (messageId: number) => {
+        const el = document.getElementById(`msg-${messageId}`);
+        if (!el) return;
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        setHighlightedMsgId(messageId);
+        setTimeout(() => {
+            setHighlightedMsgId((cur) => (cur === messageId ? null : cur));
+        }, 1500);
+    };
 
     useEffect(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }, [messages]);
 
-    const resizeTextarea = () => {
-        if (!textareaRef.current) return;
-        textareaRef.current.style.height = "auto";
-        textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 150)}px`;
+    const searchResults = useMemo(() => {
+        const keyword = searchTerm.trim().toLowerCase();
+        if (!keyword) return [];
+        return messages.filter((message) =>
+            getSearchableText(message.mes).toLowerCase().includes(keyword)
+        );
+    }, [messages, searchTerm]);
+
+    const jumpToSearchResult = (index: number) => {
+        if (searchResults.length === 0) return;
+        const safeIndex =
+            ((index % searchResults.length) + searchResults.length) % searchResults.length;
+        setSearchIndex(safeIndex);
+        scrollToMessage(searchResults[safeIndex].id);
+    };
+
+    const closeSearch = () => {
+        setSearchOpen(false);
+        setSearchTerm("");
+        setSearchIndex(0);
     };
 
     const handleInput = () => {
-        const val = textareaRef.current?.value ?? "";
-        setInputText(val);
-        setHasContent(Boolean(val.trim()));
-        resizeTextarea();
+        const el = editorRef.current;
+        if (!el) return;
+        const text = el.innerText.replace(/\u200B/g, "").trim();
+        if (!text && !el.querySelector("ul, ol, blockquote, h1, h2, h3, h4, h5, h6")) {
+            el.innerHTML = "";
+        }
+        setHasContent(Boolean(text));
     };
 
     const insertText = (text: string) => {
-        const textarea = textareaRef.current;
-        if (!textarea) return;
+        const editor = editorRef.current;
+        if (!editor) return;
 
-        const start = textarea.selectionStart ?? textarea.value.length;
-        const end = textarea.selectionEnd ?? start;
-        textarea.value =
-            textarea.value.slice(0, start) + text + textarea.value.slice(end);
-        textarea.focus();
-        textarea.setSelectionRange(start + text.length, start + text.length);
-        setInputText(textarea.value);
-        setHasContent(Boolean(textarea.value.trim()));
-        resizeTextarea();
+        editor.focus();
+        const sel = window.getSelection();
+        if (sel && (!sel.anchorNode || !editor.contains(sel.anchorNode))) {
+            const range = document.createRange();
+            range.selectNodeContents(editor);
+            range.collapse(false);
+            sel.removeAllRanges();
+            sel.addRange(range);
+        }
+        document.execCommand("insertText", false, text);
+        handleInput();
     };
 
-    const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-        if (event.nativeEvent.isComposing || event.key !== "Enter") return;
+    const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+        if (event.nativeEvent.isComposing) return;
+
+        if (event.key === "Escape") {
+            setOpenStickerPicker(false);
+            setOpenGifPicker(false);
+            setOpenEmojiPicker(false);
+            setReplyTarget(null);
+            if (searchOpen) closeSearch();
+            return;
+        }
+
+        if (event.key !== "Enter") return;
 
         event.preventDefault();
         if (event.altKey) {
-            insertText("\n");
+            const sel = window.getSelection();
+            const anchor = sel?.anchorNode;
+            const inList = anchor
+                ? Boolean((anchor.nodeType === Node.ELEMENT_NODE ? anchor as HTMLElement : anchor.parentElement)?.closest("li"))
+                : false;
+            document.execCommand(inList ? "insertParagraph" : "insertLineBreak");
+            handleInput();
         } else {
             void handleSend();
         }
     };
 
-    const handleFileSelect = (event: ChangeEvent<HTMLInputElement>) => {
-        const files = Array.from(event.target.files ?? []);
+    const handlePaste = (event: ClipboardEvent<HTMLDivElement>) => {
+        // Dán ảnh (chụp màn hình, copy ảnh) thì đưa vào danh sách tệp chờ gửi
+        const pastedFiles = Array.from(event.clipboardData.files ?? []).filter((file) =>
+            file.type.startsWith("image/")
+        );
+        if (pastedFiles.length > 0) {
+            event.preventDefault();
+            addFiles(pastedFiles);
+            return;
+        }
+
+        event.preventDefault();
+        const plainText = event.clipboardData.getData("text/plain");
+        if (plainText) {
+            document.execCommand("insertText", false, plainText);
+            handleInput();
+        }
+    };
+
+    const addFiles = (files: File[]) => {
         if (files.length === 0) return;
 
         const accepted: PendingFile[] = [];
@@ -143,6 +301,10 @@ export function ChatInterface({
             setPendingFiles((prev) => [...prev, ...accepted]);
         }
         setUploadError(errors.join("\n"));
+    };
+
+    const handleFileSelect = (event: ChangeEvent<HTMLInputElement>) => {
+        addFiles(Array.from(event.target.files ?? []));
         event.target.value = "";
     };
 
@@ -155,43 +317,69 @@ export function ChatInterface({
     };
 
     const handleSend = async () => {
-        if (isUploading) return;
+        if (isUploading || sendingRef.current) return;
 
-        const text = textareaRef.current?.value.trim() ?? "";
+        const text = htmlToMarkdown(editorRef.current?.innerHTML ?? "");
         if (!text && pendingFiles.length === 0) return;
 
-        setUploadError("");
-        let attachments: AttachmentValue[] = [];
+        sendingRef.current = true;
+        try {
+            setUploadError("");
 
-        if (pendingFiles.length > 0) {
-            const result = await startMultipleUpload(
-                "chat",
-                pendingFiles.map((item) => item.file)
-            );
-
-            if (!result.result) {
-                setUploadError(result.message);
+            // Lệnh nhanh: /gif <từ khoá> gửi GIF đầu tiên khớp từ khoá
+            const gifCommand = text.match(/^\/gif\s+(.+)$/i);
+            if (gifCommand) {
+                const keyword = gifCommand[1].trim();
+                try {
+                    const gif = await fetchFirstGif(keyword);
+                    if (!gif) {
+                        toast.error(`Không tìm thấy GIF cho "${keyword}"`);
+                        return;
+                    }
+                    onSend(makePayload("sticker", gif.url, [], myProfile));
+                    if (editorRef.current) editorRef.current.innerHTML = "";
+                    setHasContent(false);
+                    toast.success("Đã gửi GIF");
+                } catch {
+                    toast.error("Không gửi được GIF, vui lòng thử lại.");
+                }
                 return;
             }
 
-            attachments = result.attachments;
-            if (result.errors.length > 0) {
-                setUploadError(result.message);
+            let attachments: AttachmentValue[] = [];
+
+            if (pendingFiles.length > 0) {
+                const result = await startMultipleUpload(
+                    "chat",
+                    pendingFiles.map((item) => item.file)
+                );
+
+                if (!result.result) {
+                    setUploadError(result.message);
+                    return;
+                }
+
+                attachments = result.attachments;
+                if (result.errors.length > 0) {
+                    setUploadError(result.message);
+                }
+
+                pendingFiles.forEach((item) => URL.revokeObjectURL(item.url));
             }
 
-            pendingFiles.forEach((item) => URL.revokeObjectURL(item.url));
+            const type = attachments.length > 0 ? "attachment" : "chat";
+            onSend(makePayload(type, text, attachments, myProfile, replyTarget));
+
+            if (editorRef.current) editorRef.current.innerHTML = "";
+            setHasContent(false);
+            setPendingFiles([]);
+            setReplyTarget(null);
+            setOpenStickerPicker(false);
+            setOpenGifPicker(false);
+            setOpenEmojiPicker(false);
+        } finally {
+            sendingRef.current = false;
         }
-
-        const type = attachments.length > 0 ? "attachment" : "chat";
-        onSend(makePayload(type, text, attachments));
-
-        if (textareaRef.current) textareaRef.current.value = "";
-        setInputText("");
-        setHasContent(false);
-        setPendingFiles([]);
-        setOpenStickerPicker(false);
-        setOpenEmojiPicker(false);
-        resizeTextarea();
     };
 
     if (!currentTarget) {
@@ -210,11 +398,38 @@ export function ChatInterface({
         );
     }
 
-    const targetLabel = currentTarget.name === currentUsername ? "My Document" : currentTarget.name;
+    const targetProfile = currentTarget.type === 0 ? profiles[currentTarget.name] : undefined;
+    const targetLabel =
+        currentTarget.name === currentUsername
+            ? "My Document"
+            : targetProfile?.displayName || currentTarget.name;
 
     return (
-        <div className="py-0 flex flex-col h-full">
-            {/* Header */}
+        <div
+            className="py-0 flex flex-col h-full relative"
+            onDragOver={(event) => {
+                if (event.dataTransfer.types.includes("Files")) {
+                    event.preventDefault();
+                    setIsDraggingFile(true);
+                }
+            }}
+            onDragLeave={(event) => {
+                if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+                setIsDraggingFile(false);
+            }}
+            onDrop={(event) => {
+                if (!event.dataTransfer.types.includes("Files")) return;
+                event.preventDefault();
+                setIsDraggingFile(false);
+                addFiles(Array.from(event.dataTransfer.files ?? []));
+            }}
+        >
+            {isDraggingFile && (
+                <div className="pointer-events-none absolute inset-0 z-[60] flex flex-col items-center justify-center gap-2 border-2 border-dashed border-indigo-400 bg-indigo-50/80 text-indigo-700">
+                    <Image size={36} />
+                    <p className="text-sm font-semibold">Thả tệp vào đây để gửi</p>
+                </div>
+            )}
             <div className="flex justify-between items-center p-1 px-3 border border-gray-200 h-16">
                 <div className="flex gap-3 items-center">
                     <Menu
@@ -222,9 +437,17 @@ export function ChatInterface({
                         onClick={onOpenMenu}
                         className="lg:hidden mr-1 text-gray-600 hover:text-black p-2 rounded-full active:bg-gray-200"
                     />
-                    <div className="w-12 h-12 rounded-full border p-2 border-black bg-gray-150 flex justify-center items-center">
-                        <User />
-                    </div>
+                    {targetProfile?.avatar ? (
+                        <img
+                            src={targetProfile.avatar}
+                            alt={targetLabel}
+                            className="w-12 h-12 rounded-full object-cover border border-gray-200"
+                        />
+                    ) : (
+                        <div className="w-12 h-12 rounded-full border p-2 border-black bg-gray-150 flex justify-center items-center">
+                            <User />
+                        </div>
+                    )}
                     <div>
                         <p className="font-semibold text-lg">{targetLabel}</p>
                         {currentTarget.type === 1 && (
@@ -233,6 +456,44 @@ export function ChatInterface({
                     </div>
                 </div>
                 <div className="flex gap-1">
+                    <button
+                        type="button"
+                        title="Tìm trong hội thoại"
+                        aria-label="Tìm trong hội thoại"
+                        onClick={() => {
+                            if (searchOpen) {
+                                closeSearch();
+                            } else {
+                                setSearchOpen(true);
+                            }
+                        }}
+                        className={`rounded p-2 cursor-pointer hover:text-neutral-500 dark:hover:text-neutral-400 ${searchOpen ? "bg-indigo-200 text-indigo-700" : ""}`}
+                    >
+                        <Search size="1.5rem" />
+                    </button>
+                    <button
+                        type="button"
+                        title={isMuted ? "Bật thông báo cho hội thoại" : "Tắt thông báo hội thoại"}
+                        aria-label={isMuted ? "Bật thông báo" : "Tắt thông báo"}
+                        onClick={() => {
+                            if (!currentTarget) return;
+                            dispatch(
+                                toggleMuteConversation(
+                                    conversationKey(currentTarget.type, currentTarget.name)
+                                )
+                            );
+                            toast.info(
+                                isMuted
+                                    ? "Đã bật thông báo cho hội thoại này"
+                                    : "Đã tắt thông báo cho hội thoại này"
+                            );
+                        }}
+                        className={`rounded p-2 cursor-pointer hover:text-neutral-500 dark:hover:text-neutral-400 ${
+                            isMuted ? "text-red-500" : ""
+                        }`}
+                    >
+                        {isMuted ? <BellOff size="1.5rem" /> : <Bell size="1.5rem" />}
+                    </button>
                     <PanelRight
                         size="2.25rem"
                         className={`rounded p-2 cursor-pointer hover:text-neutral-500 dark:hover:text-neutral-400 ${closeTabState ? "bg-indigo-200 text-indigo-700" : ""}`}
@@ -240,6 +501,141 @@ export function ChatInterface({
                     />
                 </div>
             </div>
+
+            {searchOpen && (
+                <div className="flex flex-wrap items-center gap-2 border-b border-gray-200 bg-gray-50 px-3 py-2">
+                    <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 focus-within:border-indigo-500">
+                        <Search size={15} className="shrink-0 text-gray-400" />
+                        <input
+                            type="search"
+                            autoFocus
+                            value={searchTerm}
+                            placeholder="Tìm tin nhắn trong hội thoại..."
+                            className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-gray-400"
+                            onChange={(event) => {
+                                setSearchTerm(event.target.value);
+                                setSearchIndex(0);
+                            }}
+                            onKeyDown={(event) => {
+                                if (event.key === "Enter") {
+                                    event.preventDefault();
+                                    jumpToSearchResult(event.shiftKey ? searchIndex - 1 : searchIndex + 1);
+                                }
+                                if (event.key === "Escape") closeSearch();
+                            }}
+                        />
+                    </div>
+                    <span className="shrink-0 text-xs text-gray-500">
+                        {searchTerm.trim()
+                            ? searchResults.length === 0
+                                ? "Không có kết quả"
+                                : `${searchIndex + 1}/${searchResults.length}`
+                            : "Nhập từ khoá để tìm"}
+                    </span>
+                    <div className="flex shrink-0 items-center gap-1">
+                        <button
+                            type="button"
+                            title="Kết quả trước (Shift+Enter)"
+                            disabled={searchResults.length === 0}
+                            onClick={() => jumpToSearchResult(searchIndex - 1)}
+                            className="rounded p-1 text-gray-600 hover:bg-gray-200 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                        >
+                            <ChevronUp size={16} />
+                        </button>
+                        <button
+                            type="button"
+                            title="Kết quả sau (Enter)"
+                            disabled={searchResults.length === 0}
+                            onClick={() => jumpToSearchResult(searchIndex + 1)}
+                            className="rounded p-1 text-gray-600 hover:bg-gray-200 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                        >
+                            <ChevronDown size={16} />
+                        </button>
+                        <button
+                            type="button"
+                            title="Đóng tìm kiếm (Esc)"
+                            onClick={closeSearch}
+                            className="rounded p-1 text-gray-600 hover:bg-gray-200 cursor-pointer"
+                        >
+                            <X size={16} />
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {/* Pinned Messages Banner */}
+            {pinnedList.length > 0 && (
+                <div className="border-b border-amber-200 bg-amber-50/90 px-3 py-2 text-xs text-gray-800">
+                    <div className="flex items-center justify-between gap-2">
+                        <button
+                            type="button"
+                            onClick={() => scrollToMessage(pinnedList[0].id)}
+                            className="flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer"
+                        >
+                            <Pin size={14} className="shrink-0 text-amber-600" />
+                            <div className="min-w-0 flex-1">
+                                <span className="font-semibold text-amber-800 mr-1.5">
+                                    {pinnedList[0].name === currentUsername
+                                        ? "Bạn"
+                                        : profiles[pinnedList[0].name]?.displayName || pinnedList[0].name}:
+                                </span>
+                                <span className="truncate text-gray-700">
+                                    {formatMessagePreview(pinnedList[0].mes) || "Tin nhắn đã ghim"}
+                                </span>
+                            </div>
+                        </button>
+                        <div className="flex items-center gap-1 shrink-0">
+                            {pinnedList.length > 1 && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowAllPinned((prev) => !prev)}
+                                    className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] font-medium text-amber-700 hover:bg-amber-100 cursor-pointer"
+                                >
+                                    <span>+{pinnedList.length - 1}</span>
+                                    {showAllPinned ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                onClick={() => dispatch(unpinMessage({ key: convKey, messageId: pinnedList[0].id }))}
+                                title="Bỏ ghim"
+                                className="rounded p-1 text-gray-500 hover:bg-amber-100 hover:text-gray-700 cursor-pointer"
+                            >
+                                <X size={13} />
+                            </button>
+                        </div>
+                    </div>
+
+                    {showAllPinned && pinnedList.length > 1 && (
+                        <div className="mt-2 space-y-1 border-t border-amber-200/70 pt-2 max-h-32 overflow-y-auto">
+                            {pinnedList.slice(1).map((item) => (
+                                <div key={item.id} className="flex items-center justify-between gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => scrollToMessage(item.id)}
+                                        className="min-w-0 flex-1 truncate text-left hover:underline cursor-pointer"
+                                    >
+                                        <span className="font-semibold text-amber-800 mr-1">
+                                            {item.name === currentUsername
+                                                ? "Bạn"
+                                                : profiles[item.name]?.displayName || item.name}:
+                                        </span>
+                                        <span>{formatMessagePreview(item.mes) || "Tin nhắn đã ghim"}</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => dispatch(unpinMessage({ key: convKey, messageId: item.id }))}
+                                        title="Bỏ ghim"
+                                        className="rounded p-0.5 text-gray-400 hover:text-gray-700 cursor-pointer"
+                                    >
+                                        <X size={12} />
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </div>
+            )}
 
             {/* Messages */}
             <div className="flex-1 overflow-y-auto overflow-x-hidden flex flex-col gap-1 w-full bg-gray-300/50 p-2">
@@ -249,22 +645,83 @@ export function ChatInterface({
                     <p className="text-center text-gray-500 mt-10">Bắt đầu cuộc trò chuyện...</p>
                 )}
 
-                {messages.map((message) => (
-                    <Message
-                        key={message.id}
-                        rawMessage={message.mes}
-                        isOwner={message.name === currentUsername}
-                        username={message.name === currentUsername ? "Bạn" : message.name}
-                        time={message.createAt}
-                    />
-                ))}
+                {messages.map((message) => {
+                    const senderProfile = profiles[message.name];
+                    const isPinned = pinnedList.some((p) => p.id === message.id);
+                    return (
+                        <Message
+                            key={message.id}
+                            messageId={message.id}
+                            rawMessage={message.mes}
+                            isOwner={message.name === currentUsername}
+                            username={
+                                message.name === currentUsername
+                                    ? "Bạn"
+                                    : senderProfile?.displayName || message.name
+                            }
+                            avatarUrl={senderProfile?.avatar}
+                            time={message.createAt}
+                            isPinned={isPinned}
+                            isHighlighted={highlightedMsgId === message.id}
+                            onTogglePin={() =>
+                                dispatch(
+                                    togglePinMessage({
+                                        key: convKey,
+                                        message: {
+                                            id: message.id,
+                                            name: message.name,
+                                            mes: message.mes,
+                                            createAt: message.createAt,
+                                        },
+                                    })
+                                )
+                            }
+                            onForward={
+                                onForward ? () => onForward(message.mes) : undefined
+                            }
+                            onReply={() =>
+                                setReplyTarget({
+                                    id: message.id,
+                                    name:
+                                        message.name === currentUsername
+                                            ? "Bạn"
+                                            : senderProfile?.displayName || message.name,
+                                    preview: formatMessagePreview(message.mes),
+                                })
+                            }
+                            onJumpToMessage={scrollToMessage}
+                            imageList={messageImageUrls}
+                        />
+                    );
+                })}
                 <div ref={messagesEndRef} />
             </div>
 
             {/* Composer */}
             <div className="mb-16 lg:mb-0">
-                <ChatToolBar inputRef={textareaRef} onInsert={handleInput} />
+                <ChatToolBar inputRef={editorRef} onInsert={handleInput} />
                 <div className="flex flex-col p-1 pt-0">
+                    {replyTarget && (
+                        <div className="mx-2 mb-1 flex items-start gap-2 rounded-lg border-l-4 border-indigo-400 bg-gray-100 px-2.5 py-1.5">
+                            <CornerUpLeft size={14} className="mt-0.5 shrink-0 text-indigo-500" />
+                            <div className="min-w-0 flex-1">
+                                <p className="truncate text-[11px] font-semibold text-indigo-600">
+                                    Đang trả lời {replyTarget.name}
+                                </p>
+                                <p className="truncate text-[11px] text-gray-500">
+                                    {replyTarget.preview || "Tin nhắn"}
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                title="Huỷ trả lời"
+                                onClick={() => setReplyTarget(null)}
+                                className="shrink-0 rounded p-0.5 text-gray-500 hover:bg-gray-200 hover:text-gray-700 cursor-pointer"
+                            >
+                                <X size={13} />
+                            </button>
+                        </div>
+                    )}
                     {(isUploading || uploadError) && (
                         <div className="px-2 pb-1 text-xs">
                             {isUploading ? (
@@ -333,30 +790,19 @@ export function ChatInterface({
                         onChange={handleFileSelect}
                     />
 
-                    {hasMarkdownSyntax(inputText) && (
-                        <div className="mx-3 mb-2 px-3 py-2 rounded-xl bg-gray-50 border border-gray-200 text-gray-800 max-h-28 overflow-y-auto">
-                            <p className="text-[11px] font-semibold text-gray-400 mb-1">
-                                Xem trước:
-                            </p>
-                            <div
-                                style={{ fontSize: "var(--chat-font-size, 15px)" }}
-                                className={MARKDOWN_PROSE_CLASS}
-                                dangerouslySetInnerHTML={{
-                                    __html: markdownToHtml(inputText),
-                                }}
-                            />
-                        </div>
-                    )}
-
                     <div className="min-h-4 flex p-2 pt-0">
-                        <textarea
+                        <div
+                            ref={editorRef}
+                            contentEditable
+                            suppressContentEditableWarning
+                            role="textbox"
+                            aria-multiline="true"
+                            data-placeholder={`Nhập tin nhắn gửi tới ${targetLabel}...`}
                             style={{ fontSize: "var(--chat-font-size, 15px)" }}
-                            className="min-w-0 text-md bg-neutral-200/75 rounded-3xl p-2 ps-4 flex-1 resize-none border-none outline-none focus:ring-0 focus:ring-offset-0"
-                            onChange={handleInput}
+                            className={`min-w-0 max-h-[150px] overflow-y-auto bg-neutral-200/75 rounded-3xl py-2 px-4 flex-1 border-none outline-none focus:ring-0 empty:before:content-[attr(data-placeholder)] empty:before:text-gray-400 empty:before:pointer-events-none ${MARKDOWN_PROSE_CLASS}`}
+                            onInput={handleInput}
                             onKeyDown={handleKeyDown}
-                            ref={textareaRef}
-                            rows={1}
-                            placeholder={`Nhập tin nhắn gửi tới ${targetLabel}...`}
+                            onPaste={handlePaste}
                         />
 
                         <div className="flex items-start px-3 justify-end gap-3">
@@ -367,6 +813,7 @@ export function ChatInterface({
                                     onClick={() => {
                                         if (!isUploading) {
                                             setOpenStickerPicker(false);
+                                            setOpenGifPicker(false);
                                             setOpenEmojiPicker(false);
                                             fileInputRef.current?.click();
                                         }
@@ -377,16 +824,38 @@ export function ChatInterface({
                                     className="cursor-pointer text-gray-600 hover:text-blue-600 transition-colors"
                                     onClick={() => {
                                         setOpenEmojiPicker(false);
+                                        setOpenGifPicker(false);
                                         setOpenStickerPicker((open) => !open);
                                     }}
                                 />
                                 {openStickerPicker && (
                                     <StickerPicker
                                         onSelect={(src) => {
-                                            onSend(makePayload("sticker", src));
+                                            onSend(makePayload("sticker", src, [], myProfile));
                                             setOpenStickerPicker(false);
                                         }}
                                         onClose={() => setOpenStickerPicker(false)}
+                                    />
+                                )}
+                                <span
+                                    title="GIF"
+                                    aria-label="Chọn GIF"
+                                    className="text-gray-600 hover:text-blue-600 transition-colors cursor-pointer"
+                                    onClick={() => {
+                                        setOpenStickerPicker(false);
+                                        setOpenEmojiPicker(false);
+                                        setOpenGifPicker((open) => !open);
+                                    }}
+                                >
+                                    <Film size="1.5rem" />
+                                </span>
+                                {openGifPicker && (
+                                    <GifPicker
+                                        onSelect={(gifUrl) => {
+                                            onSend(makePayload("sticker", gifUrl, [], myProfile));
+                                            setOpenGifPicker(false);
+                                        }}
+                                        onClose={() => setOpenGifPicker(false)}
                                     />
                                 )}
                                 <Smile
@@ -394,6 +863,7 @@ export function ChatInterface({
                                     className="cursor-pointer text-gray-600 hover:text-blue-600 transition-colors"
                                     onClick={() => {
                                         setOpenStickerPicker(false);
+                                        setOpenGifPicker(false);
                                         setOpenEmojiPicker((open) => !open);
                                     }}
                                 />

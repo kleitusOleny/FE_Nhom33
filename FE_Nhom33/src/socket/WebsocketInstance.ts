@@ -12,6 +12,8 @@ export class WebsocketInstance {
     private socket: WebSocket | null = null
     private subscriber: Map<string, Function[]> = new Map()
     private queue: string[] = []
+    private reconnectTimer: number | null = null
+    private static RECONNECT_DELAY = 3000
     public onInitConnection?: () => void
     public onConnectionLost?: (code: number) => void
     public onServerError?: () => void
@@ -31,9 +33,11 @@ export class WebsocketInstance {
         if (this.socket &&
             (this.socket.readyState === WebSocket.OPEN ||
                 this.socket.readyState === WebSocket.CONNECTING)) return
+        this.clearReconnectTimer()
         this.socket = new WebSocket(url)
         this.socket.onopen = () => {
             console.log("Connected to server successfully!")
+            this.clearReconnectTimer()
 
             while (this.queue.length > 0) {
                 const msg = this.queue.shift()
@@ -62,6 +66,7 @@ export class WebsocketInstance {
                 this.onConnectionLost(event.code)
             }
             this.socket = null;
+            this.scheduleReconnect();
         }
 
         this.socket.onerror = (error: Event) => {
@@ -70,6 +75,21 @@ export class WebsocketInstance {
                 this.onServerError()
             }
         }
+    }
+
+    private clearReconnectTimer() {
+        if (this.reconnectTimer !== null) {
+            window.clearTimeout(this.reconnectTimer)
+            this.reconnectTimer = null
+        }
+    }
+
+    private scheduleReconnect() {
+        if (this.reconnectTimer !== null) return
+        this.reconnectTimer = window.setTimeout(() => {
+            this.reconnectTimer = null
+            this.connect()
+        }, WebsocketInstance.RECONNECT_DELAY)
     }
 
     public send<K extends WebSocketEvent>(

@@ -1,3 +1,4 @@
+import axios from "axios"
 import { storageApi, type CloudinaryResourceType } from "@/api/storage"
 import { UploadLimit } from "@/constants/UploadLimit"
 import { convertImageToWebp } from "@/utils/storageUtil"
@@ -31,7 +32,6 @@ const BLOCKED_EXTENSIONS = new Set([
 const IMAGE_EXTENSIONS = new Set(["jpg", "jpeg", "png", "gif", "webp", "bmp", "svg", "avif", "heic"])
 const VIDEO_EXTENSIONS = new Set(["mp4", "webm", "mov", "m4v", "avi", "mkv", "ogv"])
 
-// Ảnh giữ nguyên các định dạng này, còn lại convert sang WebP cho nhẹ.
 const SKIP_WEBP_EXTENSIONS = new Set(["webp", "gif", "svg"])
 
 const getExtension = (name: string) => {
@@ -52,10 +52,21 @@ const sanitizeFileName = (originalName: string) => {
 
 const formatLimit = (bytes: number) => `${Math.round(bytes / Math.pow(1024, 2))}MB`
 
+const getUploadErrorMessage = (error: unknown): string => {
+    if (axios.isAxiosError(error)) {
+        if (!error.response) {
+            return "Không kết nối được API upload. Kiểm tra VITE_SERVER_URL và CORS của backend."
+        }
+        if (error.response.status >= 500) {
+            return "API upload đang lỗi, vui lòng thử lại sau."
+        }
+        return `API upload từ chối yêu cầu (${error.response.status}).`
+    }
+    return "Upload thất bại, vui lòng thử lại."
+}
+
 const isAuthenticated = () => {
     const auth = store.getState().auth
-    // localStorage là nguồn dự phòng: ngay sau khi login, state redux có thể
-    // chưa kịp cập nhật nếu trang chưa reload.
     return Boolean(auth.isAuthenticated || auth.username || localStorage.getItem("username"))
 }
 
@@ -122,8 +133,6 @@ export function getFileNameFromUrl(url: string): string {
 const buildUploadName = (file: File, resourceType: CloudinaryResourceType) => {
     const extension = getExtension(file.name)
     const cleanName = sanitizeFileName(file.name)
-    // Cloudinary raw file cần public_id kèm extension, nếu không URL trả về
-    // sẽ không có đuôi file và trình duyệt không biết cách mở.
     return resourceType === "raw" && extension ? `${cleanName}.${extension}` : cleanName
 }
 
@@ -190,7 +199,7 @@ export async function uploadAttachment(
         }
     } catch (error) {
         console.error("Upload error:", error)
-        return { result: false, message: "Upload thất bại", url: "" }
+        return { result: false, message: getUploadErrorMessage(error), url: "" }
     }
 }
 
@@ -315,7 +324,7 @@ export async function uploadMultipleAttachments(
         }
     } catch (error) {
         console.error("Upload error:", error)
-        return { result: false, message: "Lỗi ngoại lệ.", attachments: [], errors }
+        return { result: false, message: getUploadErrorMessage(error), attachments: [], errors }
     }
 }
 
@@ -369,5 +378,4 @@ export const downloadAttachment = async (url: string, fileName?: string): Promis
     }
 }
 
-// Giữ tên cũ để các component đang dùng `downloadImage` không bị vỡ.
 export const downloadImage = downloadAttachment

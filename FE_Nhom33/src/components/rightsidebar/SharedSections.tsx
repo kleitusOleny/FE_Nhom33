@@ -1,4 +1,8 @@
 import { useState } from "react";
+import type { PinnedMessage } from "@/store/slice/chatSlice";
+import { DateUtil } from "@/utils/DateUtil";
+import { formatMessagePreview } from "@/utils/markdownUtil";
+import { openImageViewer } from "@/utils/imageViewer";
 import {
   BsBell,
   BsSearch,
@@ -12,13 +16,20 @@ import {
   BsTrash,
   BsBoxArrowRight,
   BsShieldX,
+  BsClipboard,
+  BsShare,
 } from "react-icons/bs";
 
 export function QuickActions({
   isGroup = false,
-  onAddMember,}: {
+  isPinnedChat = false,
+  onAddMember,
+  onTogglePinChat,
+}: {
   isGroup?: boolean;
+  isPinnedChat?: boolean;
   onAddMember?: () => void;
+  onTogglePinChat?: () => void;
 }) {
   return (
     <div className="flex items-center justify-center gap-4 mt-5">
@@ -29,7 +40,7 @@ export function QuickActions({
         <div className="w-10 h-10 rounded-full bg-gray-100 hover:bg-blue-50 flex items-center justify-center transition">
           <BsBell size={18} />
         </div>
-        <span className="text-[11px] font-medium">Báo thức</span>
+        <span className="text-[11px] font-medium">Thông báo</span>
       </button>
 
       <button
@@ -57,12 +68,21 @@ export function QuickActions({
 
       <button
         type="button"
-        className="flex flex-col items-center gap-1 text-gray-600 hover:text-blue-600 transition cursor-pointer"
+        onClick={onTogglePinChat}
+        className={`flex flex-col items-center gap-1 transition cursor-pointer ${
+          isPinnedChat ? "text-blue-600" : "text-gray-600 hover:text-blue-600"
+        }`}
       >
-        <div className="w-10 h-10 rounded-full bg-gray-100 hover:bg-blue-50 flex items-center justify-center transition">
+        <div
+          className={`w-10 h-10 rounded-full flex items-center justify-center transition ${
+            isPinnedChat ? "bg-blue-50 text-blue-600" : "bg-gray-100 hover:bg-blue-50"
+          }`}
+        >
           <BsPinAngle size={18} />
         </div>
-        <span className="text-[11px] font-medium">Ghim tin</span>
+        <span className="text-[11px] font-medium">
+          {isPinnedChat ? "Đã ghim" : "Ghim chat"}
+        </span>
       </button>
     </div>
   );
@@ -72,6 +92,11 @@ export interface SharedFile {
   name: string;
   url?: string;
   size?: string;
+  date?: string;
+}
+
+export interface SharedLink {
+  url: string;
   date?: string;
 }
 
@@ -101,19 +126,19 @@ export function MediaSection({ media = [] }: { media?: string[] }) {
         ) : (
           <div className="mt-3 grid grid-cols-3 gap-1.5">
             {media.map((url, idx) => (
-              <a
+              <button
                 key={`${url}-${idx}`}
-                href={url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="block aspect-square overflow-hidden rounded-md border border-gray-200 hover:opacity-90 transition"
+                type="button"
+                onClick={() => openImageViewer(media, idx)}
+                title="Xem ảnh/video"
+                className="block aspect-square overflow-hidden rounded-md border border-gray-200 hover:opacity-90 transition cursor-zoom-in"
               >
                 <img
                   src={url}
                   alt={`media-${idx}`}
                   className="h-full w-full object-cover"
                 />
-              </a>
+              </button>
             ))}
           </div>
         )
@@ -122,7 +147,68 @@ export function MediaSection({ media = [] }: { media?: string[] }) {
   );
 }
 
-// 3. Khối Tài liệu & File chia sẻ dùng chung
+
+// Khối link mời tham gia nhóm dùng chung
+export function InviteLinkSection({ roomName = "" }: { roomName?: string }) {
+  const [copied, setCopied] = useState(false);
+
+  if (!roomName) return null;
+
+  const inviteLink = `${window.location.origin}/g/${encodeURIComponent(roomName)}`;
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(inviteLink);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      window.prompt("Sao chép link mời nhóm:", inviteLink);
+    }
+  };
+
+  const handleShare = async () => {
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: roomName, url: inviteLink });
+        return;
+      } catch {
+        // Người dùng huỷ chia sẻ
+      }
+    }
+    await handleCopy();
+  };
+
+  return (
+    <div className="p-4 border-b border-gray-100">
+      <div className="flex items-center gap-2 text-sm font-semibold text-gray-700">
+        <BsLink45Deg size={17} className="text-gray-500" />
+        <span>Link tham gia nhóm</span>
+      </div>
+      <p className="mt-2 truncate rounded-lg bg-gray-50 px-2.5 py-2 text-xs text-gray-500" title={inviteLink}>
+        {inviteLink}
+      </p>
+      <div className="mt-2 flex gap-2">
+        <button
+          type="button"
+          onClick={() => void handleCopy()}
+          className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-gray-200 px-2 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-50 cursor-pointer"
+        >
+          <BsClipboard size={13} />
+          {copied ? "Đã sao chép" : "Sao chép"}
+        </button>
+        <button
+          type="button"
+          onClick={() => void handleShare()}
+          className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-2 py-1.5 text-xs font-medium text-white transition hover:bg-indigo-500 cursor-pointer"
+        >
+          <BsShare size={13} />
+          Chia sẻ
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function FilesSection({ files = [] }: { files?: SharedFile[] }) {
   const [isOpen, setIsOpen] = useState(false);
 
@@ -172,7 +258,133 @@ export function FilesSection({ files = [] }: { files?: SharedFile[] }) {
   );
 }
 
-// 4. Khối Tùy chọn & Bảo mật dùng chung
+// 4. Khối Link đã chia sẻ
+export function LinksSection({ links = [] }: { links?: SharedLink[] }) {
+  const [isOpen, setIsOpen] = useState(false);
+
+  return (
+    <div className="p-4 border-b border-gray-100">
+      <button
+        type="button"
+        onClick={() => setIsOpen(!isOpen)}
+        className="w-full flex items-center justify-between text-sm font-semibold text-gray-700 hover:text-gray-900 cursor-pointer"
+      >
+        <div className="flex items-center gap-2">
+          <BsLink45Deg size={18} className="text-gray-500" />
+          <span>Link đã chia sẻ ({links.length})</span>
+        </div>
+        {isOpen ? <BsChevronUp size={14} /> : <BsChevronDown size={14} />}
+      </button>
+
+      {isOpen && (
+        links.length === 0 ? (
+          <p className="mt-3 text-xs text-gray-400 text-center">
+            Chưa có link nào
+          </p>
+        ) : (
+          <div className="mt-3 space-y-2 text-xs">
+            {links.map((item, i) => {
+              let hostname = item.url;
+              try {
+                hostname = new URL(item.url).hostname.replace(/^www\./, "");
+              } catch {
+                // Keep raw url
+              }
+              return (
+                <a
+                  key={`${item.url}-${i}`}
+                  href={item.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center justify-between gap-2 p-2 rounded-lg bg-gray-50 hover:bg-gray-100 transition cursor-pointer"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <BsLink45Deg size={16} className="text-indigo-600 shrink-0" />
+                    <div className="min-w-0">
+                      <p className="font-medium text-gray-800 truncate">{hostname}</p>
+                      <p className="text-[10px] text-gray-400 truncate">{item.url}</p>
+                    </div>
+                  </div>
+                  {item.date && <span className="text-[10px] text-gray-400 shrink-0">{item.date}</span>}
+                </a>
+              );
+            })}
+          </div>
+        )
+      )}
+    </div>
+  );
+}
+
+// 5. Khối Tin nhắn đã ghim
+export function PinnedSection({
+  pinned = [],
+  isOpen,
+  onToggle,
+  onUnpin,
+}: {
+  pinned?: PinnedMessage[];
+  isOpen: boolean;
+  onToggle: () => void;
+  onUnpin?: (messageId: number) => void;
+}) {
+  return (
+    <div className="p-4 border-b border-gray-100">
+      <button
+        type="button"
+        onClick={onToggle}
+        className="w-full flex items-center justify-between text-sm font-semibold text-gray-700 hover:text-gray-900 cursor-pointer"
+      >
+        <div className="flex items-center gap-2">
+          <BsPinAngle size={17} className="text-amber-500" />
+          <span>Tin nhắn đã ghim ({pinned.length})</span>
+        </div>
+        {isOpen ? <BsChevronUp size={14} /> : <BsChevronDown size={14} />}
+      </button>
+
+      {isOpen && (
+        pinned.length === 0 ? (
+          <p className="mt-3 text-xs text-gray-400 text-center">
+            Chưa có tin nhắn nào được ghim
+          </p>
+        ) : (
+          <div className="mt-3 space-y-2 text-xs">
+            {pinned.map((item) => (
+              <div
+                key={item.id}
+                className="flex items-start justify-between gap-2 p-2 rounded-lg bg-amber-50/70 border border-amber-100"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-1 mb-0.5">
+                    <span className="font-semibold text-amber-800 truncate">{item.name}</span>
+                    <span className="text-[10px] text-gray-400 shrink-0">
+                      {DateUtil.formatChatTime(item.createAt)}
+                    </span>
+                  </div>
+                  <p className="text-gray-700 break-words line-clamp-2">
+                    {formatMessagePreview(item.mes) || "Tin nhắn đã ghim"}
+                  </p>
+                </div>
+                {onUnpin && (
+                  <button
+                    type="button"
+                    onClick={() => onUnpin(item.id)}
+                    title="Bỏ ghim"
+                    className="text-[11px] text-gray-400 hover:text-red-500 shrink-0 cursor-pointer"
+                  >
+                    Bỏ
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        )
+      )}
+    </div>
+  );
+}
+
+// 6. Khối Tùy chọn & Bảo mật dùng chung
 export function PrivacySection({
   isGroup = false,
   onLeaveGroup,

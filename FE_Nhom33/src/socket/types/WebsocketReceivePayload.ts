@@ -54,12 +54,6 @@ export interface ReceiveMsgGetUserListPayload {
 export interface ReceiveOutRoomPayload {
     name: string;
 }
-export interface ReceiveCheckUserOnlinePayload {
-    user: string;
+export interface ReceiveUserStatusPayload {
     status: boolean;
-}
-
-export interface ReceiveCheckUserExistPayload {
-    user: string;
-    exists: boolean;
 }

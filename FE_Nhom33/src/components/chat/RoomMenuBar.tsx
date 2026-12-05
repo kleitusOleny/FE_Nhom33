@@ -53,7 +53,6 @@ export function RoomMenuBar({
             setCopied(true);
             window.setTimeout(() => setCopied(false), 2000);
         } catch {
-            /* Clipboard không khả dụng */
         }
     };
 
@@ -64,7 +63,6 @@ export function RoomMenuBar({
             try {
                 await navigator.share({ title: currentTarget.name, url: inviteGroupLink });
             } catch {
-                /* Người dùng hủy chia sẻ */
             }
         } else {
             await handleCopy();
@@ -73,7 +71,6 @@ export function RoomMenuBar({
 
     return (
         <div>
-            {/* Header */}
             <div className="px-4 pt-4 lg:p-0 lg:hidden">
                 <ChevronLeft
                     size="1.75rem"
@@ -96,7 +93,6 @@ export function RoomMenuBar({
             </div>
 
             <div className="px-2 overflow-y-auto">
-                {/* Members */}
                 {currentTarget.type === 1 && members.length > 0 && (
                     <div className="my-1">
                         <div
@@ -126,7 +122,6 @@ export function RoomMenuBar({
                     </div>
                 )}
 
-                {/* Attachments */}
                 <div className="my-1">
                     <div
                         className="cursor-pointer p-2 rounded-lg flex justify-between hover:bg-neutral-100 active:bg-neutral-200"
@@ -167,7 +162,6 @@ export function RoomMenuBar({
                     )}
                 </div>
 
-                {/* Invite link */}
                 {currentTarget.type === 1 && (
                     <div className="my-1 p-2">
                         <h5 className="font-semibold">Link tham gia nhóm</h5>

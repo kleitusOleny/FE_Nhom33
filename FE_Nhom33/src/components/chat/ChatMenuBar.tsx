@@ -164,7 +164,7 @@ export function ChatMenuBar({
 
     return (
         <div className="h-full flex flex-col mb-12 lg:mb-0">
-            {/* Header */}
+            {}
             <div className="flex gap-2 justify-center items-center px-2 py-2 h-fit border-b min-h-16">
                 <div
                     className={`w-full flex items-center gap-1 border rounded-md bg-gray-200/60 ${isInputFocused ? "border-neutral-500" : ""}`}
@@ -181,7 +181,6 @@ export function ChatMenuBar({
                     />
                 </div>
 
-                {/* Room menu */}
                 <div className="relative">
                     <div
                         className={`p-2 rounded-lg cursor-pointer hover:bg-neutral-200/60 dark:hover:bg-neutral-700 ${roomMenuOpen ? "bg-neutral-200" : ""}`}
@@ -218,7 +217,6 @@ export function ChatMenuBar({
             </div>
 
             <div className="px-2 flex-1 overflow-y-auto">
-                {/* Create new chat */}
                 {searchValue && !isChatExist && !isSelf && (
                     <div
                         className="flex items-center gap-3 px-2 py-3 rounded-md my-2 cursor-pointer bg-indigo-50 hover:bg-indigo-100 text-indigo-700 transition-colors border border-dashed border-indigo-300"
@@ -234,7 +232,6 @@ export function ChatMenuBar({
                     </div>
                 )}
 
-                {/* Empty state */}
                 {filteredChats.length === 0 && !searchValue && (
                     <p className="text-center text-gray-400 mt-4">Chưa có tin nhắn nào</p>
                 )}

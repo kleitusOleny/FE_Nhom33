@@ -11,21 +11,65 @@ import SettingsModal from "@/components/settings/SettingsModal.tsx";
 import { chatSocketService } from "@/services/chatSocketService";
 import { WebsocketInstance } from "@/socket/WebsocketInstance";
 import { WebSocketEvent } from "@/socket/types/WebSoketMessage";
+import { isProfileMessage } from "@/utils/profileUtil";
 import {
   openOrAddChatTarget,
   setCurrentTarget,
+  togglePinChat,
+  type ChatMessage,
   type ChatTarget,
 } from "@/store/slice/chatSlice";
+import { conversationKey } from "@/store/slice/unreadSlice";
+import { countUnreadMessages } from "@/utils/unreadUtil";
 import type { AppDispatch, RootState } from "@/store/store";
+
+const formatLastMessage = (
+  message: ChatMessage | undefined,
+  currentUsername: string
+): string => {
+  if (!message?.mes) return "";
+
+  let preview = "";
+  try {
+    const parsed = JSON.parse(message.mes) as {
+      type?: string;
+      content?: string;
+      attachment?: unknown[];
+    } | null;
+    if (parsed && typeof parsed === "object") {
+      if (parsed.type === "sticker") {
+        preview = "[Sticker]";
+      } else if (typeof parsed.content === "string" && parsed.content.trim()) {
+        preview = parsed.content;
+      } else if (Array.isArray(parsed.attachment) && parsed.attachment.length > 0) {
+        preview = "[Tệp đính kèm]";
+      }
+    }
+  } catch {
+    preview = message.mes;
+  }
+
+  preview = preview
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/(\*\*|\*|\+\+)/g, "")
+    .replace(/^#{1,6}\s+|^>\s+/gm, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (!preview) return "";
+  return message.name === currentUsername ? `Bạn: ${preview}` : preview;
+};
 
 export default function LeftSideBar() {
   const dispatch = useDispatch<AppDispatch>();
-  const { userList, currentTarget, onlineUsers, loadingUserList } = useSelector(
+  const { userList, currentTarget, onlineUsers, loadingUserList, peopleHistory, roomHistory, profiles, pinnedChats } = useSelector(
     (state: RootState) => state.chat
   );
+  const unreadLastRead = useSelector((state: RootState) => state.unread.lastRead);
+  const currentUsername = (localStorage.getItem("username") || "").trim();
 
   const [keyword, setKeyword] = useState("");
-  const [_filterTab, setFilterTab] = useState<"priority" | "pinned">("priority");
+  const [filterTab, setFilterTab] = useState<"priority" | "pinned">("priority");
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -170,11 +214,18 @@ export default function LeftSideBar() {
   };
 
   const groupChats = userList.filter((chat) => chat.type === 1);
-  const dmChats = userList.filter(
-    (chat) =>
-      chat.type === 0 &&
-      chat.name.toLowerCase().includes(keyword.trim().toLowerCase())
-  );
+  const dmChats = userList
+    .filter((chat) => {
+      if (chat.type !== 0) return false;
+      if (!chat.name.toLowerCase().includes(keyword.trim().toLowerCase())) return false;
+      if (filterTab === "pinned") return pinnedChats.includes(`0-${chat.name}`);
+      return true;
+    })
+    .sort((a, b) => {
+      const aPinned = pinnedChats.includes(`0-${a.name}`) ? 1 : 0;
+      const bPinned = pinnedChats.includes(`0-${b.name}`) ? 1 : 0;
+      return bPinned - aPinned;
+    });
 
   const handleSelectChat = (chat: ChatTarget) => {
     dispatch(setCurrentTarget(chat));
@@ -188,6 +239,23 @@ export default function LeftSideBar() {
       alert("Không thể đăng xuất. Kết nối WebSocket chưa được thiết lập");
     }
   };
+
+  useEffect(() => {
+    const totalUnread = userList.reduce((total, chat) => {
+      const conversationMessages =
+        chat.type === 1 ? roomHistory[chat.name]?.messages : peopleHistory[chat.name];
+      return (
+        total +
+        countUnreadMessages(
+          conversationMessages,
+          unreadLastRead[conversationKey(chat.type, chat.name)],
+          currentUsername
+        )
+      );
+    }, 0);
+
+    document.title = totalUnread > 0 ? `(${totalUnread}) LongChat` : "LongChat";
+  }, [userList, peopleHistory, roomHistory, unreadLastRead, currentUsername]);
 
   return (
     <aside className="w-full h-full flex flex-row bg-white select-none">
@@ -254,6 +322,11 @@ export default function LeftSideBar() {
                 key={`1-${chat.name}`}
                 chat={chat}
                 isSelected={isSelected}
+                unreadCount={countUnreadMessages(
+                  roomHistory[chat.name]?.messages,
+                  unreadLastRead[conversationKey(1, chat.name)],
+                  currentUsername
+                )}
                 onSelect={handleSelectChat}
               />
             );
@@ -285,13 +358,23 @@ export default function LeftSideBar() {
             </div>
           ) : dmChats.length === 0 ? (
             <div className="p-6 text-center text-xs text-gray-400">
-              Không có cuộc trò chuyện nào
+              {filterTab === "pinned"
+                ? "Chưa có cuộc trò chuyện nào được ghim"
+                : "Không có cuộc trò chuyện nào"}
             </div>
           ) : (
             dmChats.map((chat) => {
               const isSelected =
                 currentTarget?.name === chat.name &&
                 currentTarget?.type === chat.type;
+              const isPinned = pinnedChats.includes(`0-${chat.name}`);
+              const history = peopleHistory[chat.name];
+              const visibleMessages = history?.filter((m) => !isProfileMessage(m.mes));
+              const lastMessage =
+                visibleMessages && visibleMessages.length > 0
+                  ? visibleMessages[visibleMessages.length - 1]
+                  : undefined;
+              const profile = profiles[chat.name];
 
               return (
                 <UserChatItem
@@ -299,7 +382,17 @@ export default function LeftSideBar() {
                   chat={chat}
                   isSelected={isSelected}
                   isOnline={Boolean(onlineUsers[chat.name])}
+                  isPinned={isPinned}
+                  avatarUrl={profile?.avatar}
+                  displayName={profile?.displayName}
+                  lastMessageText={formatLastMessage(lastMessage, currentUsername)}
+                  unreadCount={countUnreadMessages(
+                    history,
+                    unreadLastRead[conversationKey(0, chat.name)],
+                    currentUsername
+                  )}
                   onSelect={handleSelectChat}
+                  onTogglePin={() => dispatch(togglePinChat({ name: chat.name, type: 0 }))}
                 />
               );
             })
