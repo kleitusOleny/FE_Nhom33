@@ -10,6 +10,11 @@ import {
   addIncomingMessage, resetChatState, setChatError, setCurrentTarget, setPeopleHistory, setRoomHistory, setUserList, setUserOnlineStatus,
   type ChatMessage, type ChatTarget,
 } from "@/store/slice/chatSlice";
+import {
+  setConnected,
+  setErrorMessage,
+  setReconnecting,
+} from "@/redux/slices/socketSlice";
 
 import type { AppDispatch, RootState } from "@/store/store";
 
@@ -41,6 +46,22 @@ export function useChatSocket(enabled: boolean) {
 
     const ws = WebsocketInstance.getInstance();
     const myUsername = (localStorage.getItem("username") || "").trim();
+
+    ws.onInitConnection = () => {
+      dispatch(setConnected(true));
+      dispatch(setReconnecting(false));
+      dispatch(setErrorMessage(null));
+    };
+
+    ws.onConnectionLost = () => {
+      dispatch(setConnected(false));
+      dispatch(setReconnecting(true));
+      toast.reconnect("Mất kết nối máy chủ, đang kết nối lại...");
+    };
+
+    ws.onServerError = () => {
+      dispatch(setErrorMessage("Không thể kết nối tới máy chủ chat."));
+    };
 
     const unsubUserList = ws.subscribe(WebSocketEvent.GET_USER_LIST, (res) => {
       if (res.status === "success") {
@@ -206,6 +227,9 @@ export function useChatSocket(enabled: boolean) {
     chatSocketService.fetchUserList();
 
     return () => {
+      ws.onInitConnection = undefined;
+      ws.onConnectionLost = undefined;
+      ws.onServerError = undefined;
       unsubUserList();
       unsubCheckOnline();
       unsubPeopleHistory();
