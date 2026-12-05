@@ -36,6 +36,7 @@ import GifPicker from "./GifPicker";
 import EmojiCustomPicker from "./EmojiCustomPicker";
 import { useUpload } from "@/hooks/useUpload";
 import { validateAttachment, getAttachmentKind } from "@/services/storageService";
+import { fetchFirstGif } from "@/services/giphyService";
 import type { AttachmentValue, ReplyReference, UserProfile } from "@/types/Message";
 import {
     formatMessagePreview,
@@ -324,6 +325,26 @@ export function ChatInterface({
         sendingRef.current = true;
         try {
             setUploadError("");
+
+            // Lệnh nhanh: /gif <từ khoá> gửi GIF đầu tiên khớp từ khoá
+            const gifCommand = text.match(/^\/gif\s+(.+)$/i);
+            if (gifCommand) {
+                const keyword = gifCommand[1].trim();
+                try {
+                    const gif = await fetchFirstGif(keyword);
+                    if (!gif) {
+                        toast.error(`Không tìm thấy GIF cho "${keyword}"`);
+                        return;
+                    }
+                    onSend(makePayload("sticker", gif.url, [], myProfile));
+                    if (editorRef.current) editorRef.current.innerHTML = "";
+                    setHasContent(false);
+                    toast.success("Đã gửi GIF");
+                } catch {
+                    toast.error("Không gửi được GIF, vui lòng thử lại.");
+                }
+                return;
+            }
 
             let attachments: AttachmentValue[] = [];
 

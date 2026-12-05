@@ -1,69 +1,45 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Film, Loader2, Search, TriangleAlert, X } from "lucide-react";
+import { Clock4, Film, Loader2, Search, TriangleAlert, X } from "lucide-react";
+import {
+    GIPHY_PAGE_SIZE,
+    fetchGifsByKeyword,
+    fetchTrendingGifs,
+    type GiphyGif,
+} from "@/services/giphyService";
 
-interface GiphyGif {
-    id: string;
-    title: string;
-    /** URL dùng để gửi tin nhắn */
+type GifTab = "trending" | "search" | "recent";
+
+const RECENT_KEY = "gif_recent_v1";
+const RECENT_LIMIT = 18;
+
+interface RecentGif {
     url: string;
-    /** URL nhẹ hơn dùng để hiển thị trong lưới */
     preview: string;
-    width: number;
-    height: number;
 }
 
-type GifTab = "trending" | "search";
+const loadRecent = (): RecentGif[] => {
+    try {
+        const parsed = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
+        if (!Array.isArray(parsed)) return [];
+        return parsed.filter(
+            (item): item is RecentGif =>
+                Boolean(item) && typeof item.url === "string" && typeof item.preview === "string"
+        );
+    } catch {
+        return [];
+    }
+};
 
-const PAGE_SIZE = 24;
-const DEMO_KEY = "dc6zaTOxFJmzC";
-const API_KEY = (import.meta.env.VITE_GIPHY_KEY || DEMO_KEY).trim();
-const BASE_URL = "https://api.giphy.com/v1/gifs";
+const saveRecent = (items: RecentGif[]) => {
+    try {
+        localStorage.setItem(RECENT_KEY, JSON.stringify(items));
+    } catch {
+        // bỏ qua lỗi dung lượng
+    }
+};
 
 // Cache theo từng trang để không gọi lại API khi chuyển tab
 const pageCache = new Map<string, GiphyGif[]>();
-
-interface GiphyImage {
-    url?: string;
-    width?: string;
-    height?: string;
-}
-
-interface GiphyItem {
-    id?: string;
-    title?: string;
-    images?: {
-        fixed_width?: GiphyImage;
-        fixed_width_downsampled?: GiphyImage;
-        original?: GiphyImage;
-    };
-}
-
-const toDimension = (value?: string) => {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
-};
-
-const mapGif = (item: GiphyItem, index: number): GiphyGif | null => {
-    const original = item.images?.original?.url;
-    const preview =
-        item.images?.fixed_width_downsampled?.url ||
-        item.images?.fixed_width?.url ||
-        original;
-    if (!original || !preview) return null;
-
-    return {
-        id: item.id || `${preview}-${index}`,
-        title: item.title || "GIF",
-        url: original,
-        preview,
-        width: toDimension(
-            item.images?.fixed_width_downsampled?.width || item.images?.fixed_width?.width
-        ),
-        height: toDimension(
-            item.images?.fixed_width_downsampled?.height || item.images?.fixed_width?.height
-        ),
-    };
-};
 
 export default function GifPicker({
     onSelect,
@@ -76,6 +52,7 @@ export default function GifPicker({
     const [query, setQuery] = useState("");
     const [debouncedQuery, setDebouncedQuery] = useState("");
     const [gifs, setGifs] = useState<GiphyGif[]>([]);
+    const [recent, setRecent] = useState<RecentGif[]>(loadRecent);
     const [offset, setOffset] = useState(0);
     const [hasMore, setHasMore] = useState(true);
     const [loading, setLoading] = useState(false);
@@ -96,7 +73,8 @@ export default function GifPicker({
 
     const searchTerm = debouncedQuery;
     const isSearchTab = tab === "search";
-    const canFetch = !isSearchTab || searchTerm.length > 0;
+    const isRecentTab = tab === "recent";
+    const canFetch = !isRecentTab && (!isSearchTab || searchTerm.length > 0);
 
     const loadPage = useCallback(
         async (nextOffset: number, replace: boolean) => {
@@ -106,7 +84,7 @@ export default function GifPicker({
             if (cached) {
                 setGifs((prev) => (replace ? cached : [...prev, ...cached]));
                 setOffset(nextOffset + cached.length);
-                setHasMore(cached.length >= PAGE_SIZE);
+                setHasMore(cached.length >= GIPHY_PAGE_SIZE);
                 setError("");
                 return;
             }
@@ -116,53 +94,24 @@ export default function GifPicker({
             setError("");
 
             try {
-                const params = new URLSearchParams({
-                    api_key: API_KEY,
-                    limit: String(PAGE_SIZE),
-                    offset: String(nextOffset),
-                    rating: "pg-13",
-                    lang: "vi",
-                });
-                if (isSearchTab) params.set("q", searchTerm);
-
-                const endpoint = isSearchTab ? `${BASE_URL}/search` : `${BASE_URL}/trending`;
-                const response = await fetch(`${endpoint}?${params.toString()}`);
+                const page = isSearchTab
+                    ? await fetchGifsByKeyword(searchTerm, nextOffset)
+                    : await fetchTrendingGifs(nextOffset);
 
                 if (requestId !== requestIdRef.current) return;
 
-                if (!response.ok) {
-                    throw new Error(
-                        response.status === 401 || response.status === 403
-                            ? "Giphy API key không hợp lệ hoặc đã hết hạn."
-                            : `Không tải được GIF (lỗi ${response.status}).`
-                    );
-                }
-
-                const json = (await response.json()) as {
-                    data?: GiphyItem[];
-                    meta?: { msg?: string; status?: number };
-                };
-
-                if (json?.meta?.status && json.meta.status >= 400) {
-                    throw new Error(json.meta.msg || "Giphy trả về lỗi.");
-                }
-
-                const mapped = (json.data ?? [])
-                    .map((item, index) => mapGif(item, index))
-                    .filter((item): item is GiphyGif => item !== null);
-
-                pageCache.set(cacheKey, mapped);
+                pageCache.set(cacheKey, page);
 
                 if (replace) {
-                    setGifs(mapped);
+                    setGifs(page);
                 } else {
                     setGifs((prev) => {
                         const ids = new Set(prev.map((gif) => gif.id));
-                        return [...prev, ...mapped.filter((gif) => !ids.has(gif.id))];
+                        return [...prev, ...page.filter((gif) => !ids.has(gif.id))];
                     });
                 }
-                setOffset(nextOffset + mapped.length);
-                setHasMore(mapped.length >= PAGE_SIZE);
+                setOffset(nextOffset + page.length);
+                setHasMore(page.length >= GIPHY_PAGE_SIZE);
             } catch (err) {
                 if (requestId === requestIdRef.current) {
                     setError(
@@ -179,7 +128,7 @@ export default function GifPicker({
         [isSearchTab, searchTerm]
     );
 
-    // Đặt lại danh sách mỗi khi đổi tab hoặc từ khoá rồi tải trang đầu
+    // Đặt lại danh sách mỗi khi đổi tab hoặc từ khoá
     const resetList = useCallback(() => {
         setGifs([]);
         setOffset(0);
@@ -196,8 +145,9 @@ export default function GifPicker({
         return () => window.clearTimeout(timer);
     }, [canFetch, loadPage]);
 
-    // Infinite scroll: cuộn gần cuối danh sách thì tải trang kế tiếp
+    // Cuộn gần cuối danh sách thì tải trang kế tiếp
     const handleScroll = (event: React.UIEvent<HTMLDivElement>) => {
+        if (isRecentTab) return;
         const el = event.currentTarget;
         if (el.scrollTop + el.clientHeight < el.scrollHeight - 120) return;
 
@@ -207,10 +157,117 @@ export default function GifPicker({
         void loadPage(currentOffset, false);
     };
 
+    const pickGif = (url: string, preview: string) => {
+        const nextRecent: RecentGif[] = [
+            { url, preview },
+            ...recent.filter((item) => item.url !== url),
+        ].slice(0, RECENT_LIMIT);
+        setRecent(nextRecent);
+        saveRecent(nextRecent);
+        onSelect(url);
+        onClose();
+    };
+
     const activeTabClass =
-        "flex-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white";
+        "flex-1 rounded-lg bg-indigo-600 px-2 py-1.5 text-xs font-medium text-white sm:text-sm";
     const idleTabClass =
-        "flex-1 rounded-lg px-3 py-1.5 text-sm font-medium text-gray-600 hover:bg-gray-100 cursor-pointer";
+        "flex-1 rounded-lg px-2 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-100 cursor-pointer sm:text-sm";
+
+    const renderGrid = () => {
+        if (isRecentTab) {
+            if (recent.length === 0) {
+                return (
+                    <div className="flex h-full flex-col items-center justify-center gap-1.5 text-sm text-gray-400">
+                        <Clock4 size={22} />
+                        <span>Chưa có GIF nào đã dùng</span>
+                    </div>
+                );
+            }
+            return (
+                <div className="grid grid-cols-2 gap-2">
+                    {recent.map((item) => (
+                        <button
+                            key={item.url}
+                            type="button"
+                            onClick={() => pickGif(item.url, item.preview)}
+                            className="group relative aspect-square overflow-hidden rounded-lg bg-gray-100 cursor-pointer"
+                        >
+                            <img
+                                src={item.preview}
+                                alt="GIF gần đây"
+                                loading="lazy"
+                                className="h-full w-full object-cover transition group-hover:scale-105"
+                            />
+                        </button>
+                    ))}
+                </div>
+            );
+        }
+
+        if (!canFetch) {
+            return (
+                <div className="flex h-full flex-col items-center justify-center gap-1.5 text-sm text-gray-400">
+                    <Search size={22} />
+                    <span>Nhập từ khoá để tìm GIF</span>
+                </div>
+            );
+        }
+
+        if (error) {
+            return (
+                <div className="flex h-full flex-col items-center justify-center gap-2 px-4 text-center text-sm text-red-500">
+                    <TriangleAlert size={22} />
+                    <span>{error}</span>
+                    <button
+                        type="button"
+                        onClick={() => void loadPage(0, true)}
+                        className="cursor-pointer rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
+                    >
+                        Thử lại
+                    </button>
+                </div>
+            );
+        }
+
+        if (gifs.length === 0 && loading) {
+            return (
+                <div className="grid h-full grid-cols-2 content-start gap-2">
+                    {Array.from({ length: 6 }).map((_, index) => (
+                        <div key={index} className="h-24 animate-pulse rounded-lg bg-gray-100" />
+                    ))}
+                </div>
+            );
+        }
+
+        if (gifs.length === 0) {
+            return (
+                <div className="flex h-full items-center justify-center text-sm text-gray-400">
+                    Không tìm thấy GIF nào
+                </div>
+            );
+        }
+
+        return (
+            <div className="grid grid-cols-2 gap-2">
+                {gifs.map((gif) => (
+                    <button
+                        key={gif.id}
+                        type="button"
+                        title={gif.title}
+                        onClick={() => pickGif(gif.url, gif.preview)}
+                        className="group relative aspect-square overflow-hidden rounded-lg bg-gray-100 cursor-pointer"
+                    >
+                        <img
+                            src={gif.preview}
+                            alt={gif.title}
+                            loading="lazy"
+                            className="h-full w-full object-cover transition group-hover:scale-105"
+                        />
+                    </button>
+                ))}
+            </div>
+        );
+    };
 
     return (
         <div className="absolute bottom-full right-0 z-50 mb-3 flex w-90 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white text-gray-800 shadow-xl">
@@ -252,9 +309,16 @@ export default function GifPicker({
                 >
                     Tìm kiếm
                 </button>
+                <button
+                    type="button"
+                    className={tab === "recent" ? activeTabClass : idleTabClass}
+                    onClick={() => setTab("recent")}
+                >
+                    Gần đây
+                </button>
             </div>
 
-            {tab === "search" && (
+            {isSearchTab && (
                 <div className="flex items-center gap-2 border-b border-gray-100 px-3 py-2">
                     <div className="flex w-full items-center gap-1.5 rounded-lg border border-gray-300 px-2.5 py-1.5 focus-within:border-indigo-500">
                         <Search size={15} className="shrink-0 text-gray-400" />
@@ -272,59 +336,7 @@ export default function GifPicker({
             )}
 
             <div className="h-72 overflow-y-auto p-2" onScroll={handleScroll}>
-                {!canFetch ? (
-                    <div className="flex h-full flex-col items-center justify-center gap-1.5 text-sm text-gray-400">
-                        <Search size={22} />
-                        <span>Nhập từ khoá để tìm GIF</span>
-                    </div>
-                ) : error ? (
-                    <div className="flex h-full flex-col items-center justify-center gap-2 px-4 text-center text-sm text-red-500">
-                        <TriangleAlert size={22} />
-                        <span>{error}</span>
-                        <button
-                            type="button"
-                            onClick={() => void loadPage(0, true)}
-                            className="cursor-pointer rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
-                        >
-                            Thử lại
-                        </button>
-                    </div>
-                ) : gifs.length === 0 && loading ? (
-                    <div className="grid h-full grid-cols-2 content-start gap-2">
-                        {Array.from({ length: 6 }).map((_, index) => (
-                            <div
-                                key={index}
-                                className="h-24 animate-pulse rounded-lg bg-gray-100"
-                            />
-                        ))}
-                    </div>
-                ) : gifs.length === 0 ? (
-                    <div className="flex h-full items-center justify-center text-sm text-gray-400">
-                        Không tìm thấy GIF nào
-                    </div>
-                ) : (
-                    <div className="grid grid-cols-2 gap-2">
-                        {gifs.map((gif) => (
-                            <button
-                                key={gif.id}
-                                type="button"
-                                title={gif.title}
-                                onClick={() => {
-                                    onSelect(gif.url);
-                                    onClose();
-                                }}
-                                className="group relative aspect-square overflow-hidden rounded-lg bg-gray-100 cursor-pointer"
-                            >
-                                <img
-                                    src={gif.preview}
-                                    alt={gif.title}
-                                    loading="lazy"
-                                    className="h-full w-full object-cover transition group-hover:scale-105"
-                                />
-                            </button>
-                        ))}
-                    </div>
-                )}
+                {renderGrid()}
 
                 {canFetch && !error && gifs.length > 0 && (
                     <div className="flex justify-center py-3">
