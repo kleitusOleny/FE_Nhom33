@@ -3,6 +3,7 @@ import type { PinnedMessage } from "@/store/slice/chatSlice";
 import { DateUtil } from "@/utils/DateUtil";
 import { formatMessagePreview } from "@/utils/markdownUtil";
 import { openImageViewer } from "@/utils/imageViewer";
+import { useLanguage } from "@/i18n/LanguageContext";
 import {
   BsBell,
   BsSearch,
@@ -31,6 +32,7 @@ export function QuickActions({
   onAddMember?: () => void;
   onTogglePinChat?: () => void;
 }) {
+  const { t } = useLanguage();
   return (
     <div className="flex items-center justify-center gap-4 mt-5">
       <button
@@ -40,7 +42,7 @@ export function QuickActions({
         <div className="w-10 h-10 rounded-full bg-gray-100 hover:bg-blue-50 flex items-center justify-center transition">
           <BsBell size={18} />
         </div>
-        <span className="text-[11px] font-medium">Thông báo</span>
+        <span className="text-[11px] font-medium">{t("notifications")}</span>
       </button>
 
       <button
@@ -50,7 +52,7 @@ export function QuickActions({
         <div className="w-10 h-10 rounded-full bg-gray-100 hover:bg-blue-50 flex items-center justify-center transition">
           <BsSearch size={18} />
         </div>
-        <span className="text-[11px] font-medium">Tìm kiếm</span>
+        <span className="text-[11px] font-medium">{t("search")}</span>
       </button>
 
       {isGroup && (
@@ -62,7 +64,7 @@ export function QuickActions({
           <div className="w-10 h-10 rounded-full bg-gray-100 hover:bg-blue-50 flex items-center justify-center transition">
             <BsPersonPlus size={18} />
           </div>
-          <span className="text-[11px] font-medium">Thêm bạn</span>
+          <span className="text-[11px] font-medium">{t("addMember")}</span>
         </button>
       )}
 
@@ -81,7 +83,7 @@ export function QuickActions({
           <BsPinAngle size={18} />
         </div>
         <span className="text-[11px] font-medium">
-          {isPinnedChat ? "Đã ghim" : "Ghim chat"}
+          {isPinnedChat ? t("pinnedChat") : t("pinChat")}
         </span>
       </button>
     </div>
@@ -102,6 +104,7 @@ export interface SharedLink {
 
 // 2. Khối Ảnh & Video đã gửi dùng chung
 export function MediaSection({ media = [] }: { media?: string[] }) {
+  const { t } = useLanguage();
   const [isOpen, setIsOpen] = useState(true);
 
   return (
@@ -113,7 +116,7 @@ export function MediaSection({ media = [] }: { media?: string[] }) {
       >
         <div className="flex items-center gap-2">
           <BsImage size={17} className="text-gray-500" />
-          <span>Ảnh & Video đã gửi ({media.length})</span>
+          <span>{t("sharedMedia")} ({media.length})</span>
         </div>
         {isOpen ? <BsChevronUp size={14} /> : <BsChevronDown size={14} />}
       </button>
@@ -121,7 +124,7 @@ export function MediaSection({ media = [] }: { media?: string[] }) {
       {isOpen && (
         media.length === 0 ? (
           <p className="mt-3 text-xs text-gray-400 text-center">
-            Chưa có ảnh hoặc video nào
+            {t("noMedia")}
           </p>
         ) : (
           <div className="mt-3 grid grid-cols-3 gap-1.5">
@@ -150,6 +153,7 @@ export function MediaSection({ media = [] }: { media?: string[] }) {
 
 // Khối link mời tham gia nhóm dùng chung
 export function InviteLinkSection({ roomName = "" }: { roomName?: string }) {
+  const { t } = useLanguage();
   const [copied, setCopied] = useState(false);
 
   if (!roomName) return null;
@@ -182,7 +186,7 @@ export function InviteLinkSection({ roomName = "" }: { roomName?: string }) {
     <div className="p-4 border-b border-gray-100">
       <div className="flex items-center gap-2 text-sm font-semibold text-gray-700">
         <BsLink45Deg size={17} className="text-gray-500" />
-        <span>Link tham gia nhóm</span>
+        <span>{t("inviteLink")}</span>
       </div>
       <p className="mt-2 truncate rounded-lg bg-gray-50 px-2.5 py-2 text-xs text-gray-500" title={inviteLink}>
         {inviteLink}
@@ -194,7 +198,7 @@ export function InviteLinkSection({ roomName = "" }: { roomName?: string }) {
           className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-gray-200 px-2 py-1.5 text-xs font-medium text-gray-700 transition hover:bg-gray-50 cursor-pointer"
         >
           <BsClipboard size={13} />
-          {copied ? "Đã sao chép" : "Sao chép"}
+          {copied ? t("copied") : t("copy")}
         </button>
         <button
           type="button"
@@ -202,7 +206,7 @@ export function InviteLinkSection({ roomName = "" }: { roomName?: string }) {
           className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-2 py-1.5 text-xs font-medium text-white transition hover:bg-indigo-500 cursor-pointer"
         >
           <BsShare size={13} />
-          Chia sẻ
+          {t("share")}
         </button>
       </div>
     </div>
@@ -210,6 +214,7 @@ export function InviteLinkSection({ roomName = "" }: { roomName?: string }) {
 }
 
 export function FilesSection({ files = [] }: { files?: SharedFile[] }) {
+  const { t } = useLanguage();
   const [isOpen, setIsOpen] = useState(false);
 
   return (
@@ -221,7 +226,7 @@ export function FilesSection({ files = [] }: { files?: SharedFile[] }) {
       >
         <div className="flex items-center gap-2">
           <BsFileEarmarkText size={17} className="text-gray-500" />
-          <span>Tài liệu đã chia sẻ ({files.length})</span>
+          <span>{t("sharedFiles")} ({files.length})</span>
         </div>
         {isOpen ? <BsChevronUp size={14} /> : <BsChevronDown size={14} />}
       </button>
@@ -229,7 +234,7 @@ export function FilesSection({ files = [] }: { files?: SharedFile[] }) {
       {isOpen && (
         files.length === 0 ? (
           <p className="mt-3 text-xs text-gray-400 text-center">
-            Chưa có tài liệu nào
+            {t("noFiles")}
           </p>
         ) : (
           <div className="mt-3 space-y-2 text-xs">
@@ -260,6 +265,7 @@ export function FilesSection({ files = [] }: { files?: SharedFile[] }) {
 
 // 4. Khối Link đã chia sẻ
 export function LinksSection({ links = [] }: { links?: SharedLink[] }) {
+  const { t } = useLanguage();
   const [isOpen, setIsOpen] = useState(false);
 
   return (
@@ -271,7 +277,7 @@ export function LinksSection({ links = [] }: { links?: SharedLink[] }) {
       >
         <div className="flex items-center gap-2">
           <BsLink45Deg size={18} className="text-gray-500" />
-          <span>Link đã chia sẻ ({links.length})</span>
+          <span>{t("sharedLinks")} ({links.length})</span>
         </div>
         {isOpen ? <BsChevronUp size={14} /> : <BsChevronDown size={14} />}
       </button>
@@ -279,7 +285,7 @@ export function LinksSection({ links = [] }: { links?: SharedLink[] }) {
       {isOpen && (
         links.length === 0 ? (
           <p className="mt-3 text-xs text-gray-400 text-center">
-            Chưa có link nào
+            {t("noLinks")}
           </p>
         ) : (
           <div className="mt-3 space-y-2 text-xs">
@@ -328,6 +334,7 @@ export function PinnedSection({
   onToggle: () => void;
   onUnpin?: (messageId: number) => void;
 }) {
+  const { t } = useLanguage();
   return (
     <div className="p-4 border-b border-gray-100">
       <button
@@ -337,7 +344,7 @@ export function PinnedSection({
       >
         <div className="flex items-center gap-2">
           <BsPinAngle size={17} className="text-amber-500" />
-          <span>Tin nhắn đã ghim ({pinned.length})</span>
+          <span>{t("pinnedMessages")} ({pinned.length})</span>
         </div>
         {isOpen ? <BsChevronUp size={14} /> : <BsChevronDown size={14} />}
       </button>
@@ -345,7 +352,7 @@ export function PinnedSection({
       {isOpen && (
         pinned.length === 0 ? (
           <p className="mt-3 text-xs text-gray-400 text-center">
-            Chưa có tin nhắn nào được ghim
+            {t("noPinnedMessages")}
           </p>
         ) : (
           <div className="mt-3 space-y-2 text-xs">
@@ -362,17 +369,17 @@ export function PinnedSection({
                     </span>
                   </div>
                   <p className="text-gray-700 break-words line-clamp-2">
-                    {formatMessagePreview(item.mes) || "Tin nhắn đã ghim"}
+                    {formatMessagePreview(item.mes) || t("pinnedMessageFallback")}
                   </p>
                 </div>
                 {onUnpin && (
                   <button
                     type="button"
                     onClick={() => onUnpin(item.id)}
-                    title="Bỏ ghim"
+                    title={t("unpinTitle")}
                     className="text-[11px] text-gray-400 hover:text-red-500 shrink-0 cursor-pointer"
                   >
-                    Bỏ
+                    {t("unpin")}
                   </button>
                 )}
               </div>
@@ -394,6 +401,7 @@ export function PrivacySection({
   onLeaveGroup?: () => void;
   leaveError?: string | null;
 }) {
+  const { t } = useLanguage();
   const [isOpen, setIsOpen] = useState(false);
 
   return (
@@ -405,7 +413,7 @@ export function PrivacySection({
       >
         <div className="flex items-center gap-2">
           <BsLink45Deg size={18} className="text-gray-500" />
-          <span>Tùy chọn & Bảo mật</span>
+          <span>{t("privacyAndOptions")}</span>
         </div>
         {isOpen ? <BsChevronUp size={14} /> : <BsChevronDown size={14} />}
       </button>
@@ -417,7 +425,7 @@ export function PrivacySection({
             className="w-full flex items-center gap-2.5 p-2 rounded-lg text-gray-700 hover:bg-gray-100 transition text-left cursor-pointer"
           >
             <BsTrash size={15} className="text-gray-500" />
-            <span>Xóa lịch sử trò chuyện</span>
+            <span>{t("deleteHistory")}</span>
           </button>
 
           {isGroup ? (
@@ -427,7 +435,7 @@ export function PrivacySection({
               className="w-full flex items-center gap-2.5 p-2 rounded-lg text-red-600 hover:bg-red-50 transition text-left cursor-pointer"
             >
               <BsBoxArrowRight size={15} />
-              <span>Rời khỏi nhóm</span>
+              <span>{t("leaveGroup")}</span>
             </button>
           ) : (
             <button
@@ -435,7 +443,7 @@ export function PrivacySection({
               className="w-full flex items-center gap-2.5 p-2 rounded-lg text-red-600 hover:bg-red-50 transition text-left cursor-pointer"
             >
               <BsShieldX size={15} />
-              <span>Chặn người dùng này</span>
+              <span>{t("blockUser")}</span>
             </button>
           )}
 

@@ -5,9 +5,11 @@ import { Lock, User } from "lucide-react";
 import { WebsocketInstance } from "@/socket/WebsocketInstance";
 import { WebSocketEvent } from "@/socket/types/WebSoketMessage";
 import { loginSuccess } from "@/store/slice/authSlice";
+import { useLanguage } from "@/i18n/LanguageContext";
 import type { AppDispatch } from "@/store/store";
 
 export default function Login() {
+  const { t } = useLanguage();
   const navigate = useNavigate();
   const dispatch = useDispatch<AppDispatch>();
   const [username, setUsername] = useState("");
@@ -28,11 +30,11 @@ export default function Login() {
         }));
         navigate("/chat");
       } else {
-        setError("Đăng nhập thất bại, sai tên đăng nhập hoặc mật khẩu");
+        setError(t("loginFailedError"));
       }
     });
     return unsubscribe;
-  }, [dispatch, navigate, username]);
+  }, [dispatch, navigate, t, username]);
 
   function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -40,7 +42,7 @@ export default function Login() {
 
     const trimmedUser = username.trim();
     if (!trimmedUser || !password) {
-      setError("Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu");
+      setError(t("loginEmptyError"));
       return;
     }
 
@@ -55,14 +57,14 @@ export default function Login() {
     <div className="flex min-h-screen items-center justify-center bg-gray-50 p-4">
       <form onSubmit={handleSubmit} className="w-full max-w-sm rounded-2xl border border-gray-200 bg-white p-8 shadow-md">
         <div className="flex flex-col items-center justify-center gap-1 mb-6 select-none">
-          <h2 className="text-center text-2xl font-bold text-gray-800">Chào mừng trở lại</h2>
-          <h3 className="text-center text-1xl text-gray-800">Đăng nhập để tiếp tục cuộc trò chuyện</h3>
+          <h2 className="text-center text-2xl font-bold text-gray-800">{t("welcomeBack")}</h2>
+          <h3 className="text-center text-1xl text-gray-800">{t("loginSubtitle")}</h3>
         </div>
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <label className="flex items-center gap-1.5 text-sm font-medium text-gray-700 select-none">
               <User className="h-4 w-4 text-gray-500" />
-              Tên đăng nhập
+              {t("username")}
             </label>
             <input type="text"
               placeholder="VD: nguyenan"
@@ -73,7 +75,7 @@ export default function Login() {
           <div className="flex flex-col gap-1.5">
             <label className="flex items-center gap-1.5 text-sm font-medium text-gray-700 select-none">
               <Lock className="h-4 w-4 text-gray-500" />
-              Nhập mật khẩu
+              {t("enterPassword")}
             </label>
             <input type="password"
               placeholder="VD: nguyenan@2"
@@ -86,12 +88,12 @@ export default function Login() {
             <button type="submit"
               disabled={loading}
               className="mt-2 w-full rounded-lg bg-blue-700 py-2.5 font-medium text-white transition hover:bg-blue-800 disabled:opacity-60 cursor-pointer">
-              {loading ? "Đang đăng nhập..." : "Đăng nhập"}
+              {loading ? t("loggingIn") : t("login")}
             </button>
             <div className="mt-2 text-center text-sm text-gray-600">
-              Chưa có tài khoản?{" "}
+              {t("noAccount")}{" "}
               <Link to="/register" className="font-semibold text-blue-700 hover:text-blue-800 hover:underline cursor-pointer">
-                Đăng ký ngay
+                {t("registerNow")}
               </Link>
             </div>
           </div>

@@ -1,4 +1,5 @@
 import { Pin, PinOff } from "lucide-react";
+import { useLanguage } from "@/i18n/LanguageContext";
 import type { ChatTarget } from "@/store/slice/chatSlice";
 import { DateUtil } from "@/utils/DateUtil";
 
@@ -27,6 +28,7 @@ export default function UserChatItem({
   onSelect,
   onTogglePin,
 }: UserChatItemProps) {
+  const { t } = useLanguage();
   const label = displayName || chat.name;
   return (
     <div
@@ -77,11 +79,11 @@ export default function UserChatItem({
               unreadCount > 0 ? "font-semibold text-gray-800" : "text-gray-500"
             }`}
           >
-            {lastMessageText || "Nhấp vào để trò chuyện"}
+            {lastMessageText || t("clickToChat")}
           </p>
           {unreadCount > 0 && (
             <span
-              aria-label={`${unreadCount} tin nhắn chưa đọc`}
+              aria-label={`${unreadCount} ${t("unreadMessages")}`}
               className="shrink-0 min-w-5 h-5 px-1.5 rounded-full bg-indigo-600 text-white text-[11px] font-semibold flex items-center justify-center"
             >
               {unreadCount > 99 ? "99+" : unreadCount}
@@ -94,7 +96,7 @@ export default function UserChatItem({
                 e.stopPropagation();
                 onTogglePin();
               }}
-              title={isPinned ? "Bỏ ghim hội thoại" : "Ghim hội thoại"}
+              title={isPinned ? t("unpinConversation") : t("pinConversation")}
               className={`shrink-0 p-1 rounded-full transition-opacity cursor-pointer ${
                 isPinned
                   ? "opacity-100 text-amber-500 hover:bg-amber-50"

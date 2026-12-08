@@ -12,6 +12,7 @@ import {removeChatTarget, togglePinChat, unpinMessage, type ChatMessage} from "@
 import type {AppDispatch, RootState} from "@/store/store";
 import {DateUtil} from "@/utils/DateUtil";
 import {isProfileMessage} from "@/utils/profileUtil";
+import {useLanguage} from "@/i18n/LanguageContext";
 
 interface ParsedAttachment {
     url: string;
@@ -70,6 +71,7 @@ function extractSharedFromMessages(messages: ChatMessage[]) {
 }
 
 export default function RightSideBar() {
+    const {t} = useLanguage();
     const dispatch = useDispatch<AppDispatch>();
     const {currentTarget, roomHistory, peopleHistory, onlineUsers, profiles, pinnedMessages, pinnedChats} = useSelector((state: RootState) => state.chat);
 
@@ -110,7 +112,7 @@ export default function RightSideBar() {
     if (!currentTarget) {
         return (<aside
                 className="w-80 h-full flex flex-col bg-white text-gray-800 select-none overflow-hidden border-l border-gray-200 items-center justify-center p-6 text-center text-xs text-gray-400">
-                Chọn một cuộc trò chuyện để xem chi tiết
+                {t("selectConversation")}
             </aside>);
     }
 
@@ -118,7 +120,7 @@ export default function RightSideBar() {
         name: m.name,
         displayName: profiles[m.name]?.displayName,
         avatarUrl: profiles[m.name]?.avatar,
-        role: roomInfo.own === m.name ? "Trưởng nhóm" : "Thành viên",
+        role: roomInfo.own === m.name ? t("leader") : t("member"),
         isLeader: roomInfo.own === m.name,
     })) ?? [];
 
@@ -144,7 +146,7 @@ export default function RightSideBar() {
     return (<aside
             className="w-80 h-full flex flex-col bg-white text-gray-800 select-none overflow-hidden border-l border-gray-200">
             <div className="h-16 px-4 border-b border-gray-200 flex items-center justify-between shrink-0 bg-white">
-                <h3 className="font-bold text-gray-800 text-base">Thông tin hội thoại</h3>
+                <h3 className="font-bold text-gray-800 text-base">{t("conversationInfo")}</h3>
             </div>
 
             {isGroup ? (<GroupChatInfo
