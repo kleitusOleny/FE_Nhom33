@@ -1,5 +1,6 @@
 import {useState} from "react";
 import {BsChevronDown, BsThreeDots} from "react-icons/bs";
+import { useLanguage } from "@/i18n/LanguageContext";
 
 export interface ChatFilterBarProps {
     onTabChange?: (tab: "priority" | "pinned") => void;
@@ -8,6 +9,7 @@ export interface ChatFilterBarProps {
 }
 
 export default function ChatFilterBar({onTabChange, onFilterClick, onMoreClick,}: ChatFilterBarProps) {
+    const { t } = useLanguage();
     const [activeTab, setActiveTab] = useState("priority");
 
     const handleTabClick = (tab: "priority" | "pinned") => {
@@ -26,7 +28,7 @@ export default function ChatFilterBar({onTabChange, onFilterClick, onMoreClick,}
                                 : "text-gray-500 hover:text-gray-800"
                         }`}
                 >
-                    Ưu tiên
+                    {t("priority")}
                 </button>
 
                 <button type="button" onClick={() => handleTabClick("pinned")}
@@ -36,7 +38,7 @@ export default function ChatFilterBar({onTabChange, onFilterClick, onMoreClick,}
                                 : "text-gray-500 hover:text-gray-800"
                         }`}
                 >
-                    Đã ghim
+                    {t("pinned")}
                 </button>
             </div>
 
@@ -44,13 +46,13 @@ export default function ChatFilterBar({onTabChange, onFilterClick, onMoreClick,}
                 <button type="button" onClick={onFilterClick}
                     className="flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100 transition cursor-pointer"
                 >
-                    <span>Phân loại</span>
+                    <span>{t("filter")}</span>
                     <BsChevronDown size={11} className="text-gray-500 mt-0.5"/>
                 </button>
 
                 <button type="button" onClick={onMoreClick}
                     className="p-1.5 rounded-full text-gray-500 hover:text-gray-900 hover:bg-gray-100 transition cursor-pointer"
-                    title="Tùy chọn khác">
+                    title={t("moreOptions")}>
                     <BsThreeDots size={16}/>
                 </button>
             </div>

@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { router } from "./route/Router";
 import { Toaster } from "@/components/common/Toaster";
 import { ImageViewer } from "@/components/common/ImageViewer";
+import { LanguageProvider } from "@/i18n/LanguageContext";
 
 function App() {
     useEffect(() => {
@@ -22,11 +23,11 @@ function App() {
     }, []);
 
     return (
-        <>
+        <LanguageProvider>
             <RouterProvider router={router} />
             <Toaster />
             <ImageViewer />
-        </>
+        </LanguageProvider>
     );
 }
 

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { BsPeople, BsChevronDown, BsChevronUp } from "react-icons/bs";
+import { useLanguage } from "@/i18n/LanguageContext";
 import type { PinnedMessage } from "@/store/slice/chatSlice";
 import {
   QuickActions,
@@ -50,6 +51,7 @@ export default function GroupChatInfo({
   onLeaveGroup,
   leaveError,
 }: GroupChatInfoProps) {
+  const { t } = useLanguage();
   const [openMembers, setOpenMembers] = useState(true);
   const [openPinned, setOpenPinned] = useState(false);
 
@@ -79,7 +81,7 @@ export default function GroupChatInfo({
               isActive ? "text-emerald-600" : "text-gray-500"
             }`}
           >
-            {isActive ? "Đang hoạt động" : "Không hoạt động"}
+            {isActive ? t("online") : t("offline")}
           </span>
         </div>
         <QuickActions
@@ -104,7 +106,7 @@ export default function GroupChatInfo({
         >
           <div className="flex items-center gap-2">
             <BsPeople size={17} className="text-gray-500" />
-            <span>Thành viên nhóm ({members.length})</span>
+            <span>{t("groupMembers")} ({members.length})</span>
           </div>
           {openMembers ? <BsChevronUp size={14} /> : <BsChevronDown size={14} />}
         </button>
@@ -112,7 +114,7 @@ export default function GroupChatInfo({
         {openMembers &&
           (members.length === 0 ? (
             <p className="mt-3 text-xs text-gray-400 text-center">
-              Chưa có thành viên nào
+              {t("noMembers")}
             </p>
           ) : (
             <div className="mt-3 space-y-2.5">

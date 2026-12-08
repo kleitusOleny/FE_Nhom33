@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { PinnedMessage } from "@/store/slice/chatSlice";
 import { openImageViewer } from "@/utils/imageViewer";
+import { useLanguage } from "@/i18n/LanguageContext";
 import { QuickActions, MediaSection, FilesSection, LinksSection, PinnedSection, PrivacySection, type SharedFile, type SharedLink } from "./SharedSections.tsx";
 
 interface UserChatInfoProps {
@@ -32,6 +33,7 @@ export default function UserChatInfo({
     onUnpin,
     isActive = true,
 }: UserChatInfoProps) {
+    const { t } = useLanguage();
     const [openPinned, setOpenPinned] = useState(false);
     const label = displayName || name;
     return (<div className="flex-1 overflow-y-auto">
@@ -63,7 +65,7 @@ export default function UserChatInfo({
                 <div className="flex items-center justify-center gap-1.5 mt-1">
                 <span className={`w-2 h-2 rounded-full ${isActive ? "bg-emerald-500" : "bg-gray-400"}`}></span>
                 <span className={`text-xs font-medium ${isActive ? "text-emerald-600" : "text-gray-500"}`}>
-                    {isActive ? "Đang hoạt động" : "Không hoạt động"}
+                    {isActive ? t("online") : t("offline")}
                 </span>
                 </div>
                 <QuickActions

@@ -8,6 +8,7 @@ import {
     toggleMuteConversation,
 } from "@/store/slice/unreadSlice";
 import { toast } from "@/utils/toast";
+import { useLanguage } from "@/i18n/LanguageContext";
 import type { AppDispatch, RootState } from "@/store/store";
 import {
     Bell,
@@ -137,6 +138,7 @@ export function ChatInterface({
     onOpenMenu,
 }: ChatInterfaceProps) {
     const editorRef = useRef<HTMLDivElement>(null);
+    const { t } = useLanguage();
     const fileInputRef = useRef<HTMLInputElement>(null);
     const messagesEndRef = useRef<HTMLDivElement>(null);
     const sendingRef = useRef(false);
@@ -391,8 +393,8 @@ export function ChatInterface({
                     className="absolute top-4 left-4 lg:hidden p-3 bg-appchat-bluesky rounded-full shadow-md text-white active:bg-gray-100 hover:text-indigo-600 transition-colors"
                 />
                 <div className="text-center p-4">
-                    <p className="text-xl font-semibold text-gray-700">Chào mừng đến với LongChat</p>
-                    <p className="text-gray-500 mt-2">Chọn một cuộc trò chuyện để bắt đầu nhắn tin.</p>
+                    <p className="text-xl font-semibold text-gray-700">{t("welcomeLongChat")}</p>
+                    <p className="text-gray-500 mt-2">{t("selectChatToStart")}</p>
                 </div>
             </div>
         );
@@ -427,7 +429,7 @@ export function ChatInterface({
             {isDraggingFile && (
                 <div className="pointer-events-none absolute inset-0 z-[60] flex flex-col items-center justify-center gap-2 border-2 border-dashed border-indigo-400 bg-indigo-50/80 text-indigo-700">
                     <Image size={36} />
-                    <p className="text-sm font-semibold">Thả tệp vào đây để gửi</p>
+                    <p className="text-sm font-semibold">{t("dropFilesToSend")}</p>
                 </div>
             )}
             <div className="flex justify-between items-center p-1 px-3 border border-gray-200 h-16">
@@ -451,15 +453,15 @@ export function ChatInterface({
                     <div>
                         <p className="font-semibold text-lg">{targetLabel}</p>
                         {currentTarget.type === 1 && (
-                            <p>{currentTarget.memberCount ?? 0} thành viên</p>
+                            <p>{currentTarget.memberCount ?? 0} {t("membersCount")}</p>
                         )}
                     </div>
                 </div>
                 <div className="flex gap-1">
                     <button
                         type="button"
-                        title="Tìm trong hội thoại"
-                        aria-label="Tìm trong hội thoại"
+                        title={t("searchInConversation")}
+                        aria-label={t("searchInConversation")}
                         onClick={() => {
                             if (searchOpen) {
                                 closeSearch();
@@ -473,8 +475,8 @@ export function ChatInterface({
                     </button>
                     <button
                         type="button"
-                        title={isMuted ? "Bật thông báo cho hội thoại" : "Tắt thông báo hội thoại"}
-                        aria-label={isMuted ? "Bật thông báo" : "Tắt thông báo"}
+                        title={isMuted ? t("unmuteConversation") : t("muteConversation")}
+                        aria-label={isMuted ? t("unmuteConversation") : t("muteConversation")}
                         onClick={() => {
                             if (!currentTarget) return;
                             dispatch(
@@ -483,9 +485,7 @@ export function ChatInterface({
                                 )
                             );
                             toast.info(
-                                isMuted
-                                    ? "Đã bật thông báo cho hội thoại này"
-                                    : "Đã tắt thông báo cho hội thoại này"
+                                isMuted ? t("unmutedToast") : t("mutedToast")
                             );
                         }}
                         className={`rounded p-2 cursor-pointer hover:text-neutral-500 dark:hover:text-neutral-400 ${
@@ -510,7 +510,7 @@ export function ChatInterface({
                             type="search"
                             autoFocus
                             value={searchTerm}
-                            placeholder="Tìm tin nhắn trong hội thoại..."
+                            placeholder={t("searchMessagesPlaceholder")}
                             className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-gray-400"
                             onChange={(event) => {
                                 setSearchTerm(event.target.value);
@@ -528,14 +528,14 @@ export function ChatInterface({
                     <span className="shrink-0 text-xs text-gray-500">
                         {searchTerm.trim()
                             ? searchResults.length === 0
-                                ? "Không có kết quả"
+                                ? t("noSearchResults")
                                 : `${searchIndex + 1}/${searchResults.length}`
-                            : "Nhập từ khoá để tìm"}
+                            : t("enterKeywordToSearch")}
                     </span>
                     <div className="flex shrink-0 items-center gap-1">
                         <button
                             type="button"
-                            title="Kết quả trước (Shift+Enter)"
+                            title={t("prevResult")}
                             disabled={searchResults.length === 0}
                             onClick={() => jumpToSearchResult(searchIndex - 1)}
                             className="rounded p-1 text-gray-600 hover:bg-gray-200 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
@@ -544,7 +544,7 @@ export function ChatInterface({
                         </button>
                         <button
                             type="button"
-                            title="Kết quả sau (Enter)"
+                            title={t("nextResult")}
                             disabled={searchResults.length === 0}
                             onClick={() => jumpToSearchResult(searchIndex + 1)}
                             className="rounded p-1 text-gray-600 hover:bg-gray-200 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
@@ -553,7 +553,7 @@ export function ChatInterface({
                         </button>
                         <button
                             type="button"
-                            title="Đóng tìm kiếm (Esc)"
+                            title={t("closeSearch")}
                             onClick={closeSearch}
                             className="rounded p-1 text-gray-600 hover:bg-gray-200 cursor-pointer"
                         >
@@ -576,11 +576,11 @@ export function ChatInterface({
                             <div className="min-w-0 flex-1">
                                 <span className="font-semibold text-amber-800 mr-1.5">
                                     {pinnedList[0].name === currentUsername
-                                        ? "Bạn"
+                                        ? t("you")
                                         : profiles[pinnedList[0].name]?.displayName || pinnedList[0].name}:
                                 </span>
                                 <span className="truncate text-gray-700">
-                                    {formatMessagePreview(pinnedList[0].mes) || "Tin nhắn đã ghim"}
+                                    {formatMessagePreview(pinnedList[0].mes) || t("pinnedMessageFallback")}
                                 </span>
                             </div>
                         </button>
@@ -598,7 +598,7 @@ export function ChatInterface({
                             <button
                                 type="button"
                                 onClick={() => dispatch(unpinMessage({ key: convKey, messageId: pinnedList[0].id }))}
-                                title="Bỏ ghim"
+                                title={t("unpinTitle")}
                                 className="rounded p-1 text-gray-500 hover:bg-amber-100 hover:text-gray-700 cursor-pointer"
                             >
                                 <X size={13} />
@@ -617,15 +617,15 @@ export function ChatInterface({
                                     >
                                         <span className="font-semibold text-amber-800 mr-1">
                                             {item.name === currentUsername
-                                                ? "Bạn"
+                                                ? t("you")
                                                 : profiles[item.name]?.displayName || item.name}:
                                         </span>
-                                        <span>{formatMessagePreview(item.mes) || "Tin nhắn đã ghim"}</span>
+                                        <span>{formatMessagePreview(item.mes) || t("pinnedMessageFallback")}</span>
                                     </button>
                                     <button
                                         type="button"
                                         onClick={() => dispatch(unpinMessage({ key: convKey, messageId: item.id }))}
-                                        title="Bỏ ghim"
+                                        title={t("unpinTitle")}
                                         className="rounded p-0.5 text-gray-400 hover:text-gray-700 cursor-pointer"
                                     >
                                         <X size={12} />
@@ -642,7 +642,7 @@ export function ChatInterface({
                 <div className="mt-auto" />
 
                 {messages.length === 0 && (
-                    <p className="text-center text-gray-500 mt-10">Bắt đầu cuộc trò chuyện...</p>
+                    <p className="text-center text-gray-500 mt-10">{t("startConversation")}</p>
                 )}
 
                 {messages.map((message) => {
@@ -656,7 +656,7 @@ export function ChatInterface({
                             isOwner={message.name === currentUsername}
                             username={
                                 message.name === currentUsername
-                                    ? "Bạn"
+                                    ? t("you")
                                     : senderProfile?.displayName || message.name
                             }
                             avatarUrl={senderProfile?.avatar}
@@ -684,7 +684,7 @@ export function ChatInterface({
                                     id: message.id,
                                     name:
                                         message.name === currentUsername
-                                            ? "Bạn"
+                                            ? t("you")
                                             : senderProfile?.displayName || message.name,
                                     preview: formatMessagePreview(message.mes),
                                 })
@@ -706,15 +706,15 @@ export function ChatInterface({
                             <CornerUpLeft size={14} className="mt-0.5 shrink-0 text-indigo-500" />
                             <div className="min-w-0 flex-1">
                                 <p className="truncate text-[11px] font-semibold text-indigo-600">
-                                    Đang trả lời {replyTarget.name}
+                                    {t("replyingTo")} {replyTarget.name}
                                 </p>
                                 <p className="truncate text-[11px] text-gray-500">
-                                    {replyTarget.preview || "Tin nhắn"}
+                                    {replyTarget.preview || t("messageLabel")}
                                 </p>
                             </div>
                             <button
                                 type="button"
-                                title="Huỷ trả lời"
+                                title={t("cancelReply")}
                                 onClick={() => setReplyTarget(null)}
                                 className="shrink-0 rounded p-0.5 text-gray-500 hover:bg-gray-200 hover:text-gray-700 cursor-pointer"
                             >
@@ -727,7 +727,7 @@ export function ChatInterface({
                             {isUploading ? (
                                 <div className="flex items-center gap-2 text-indigo-600">
                                     <Loader2 size={14} className="animate-spin" />
-                                    <span className="shrink-0">Đang tải lên {progress}%</span>
+                                    <span className="shrink-0">{t("uploading")} {progress}%</span>
                                     <div className="h-1 flex-1 overflow-hidden rounded bg-gray-200">
                                         <div
                                             className="h-full rounded bg-indigo-500 transition-all"
@@ -752,7 +752,7 @@ export function ChatInterface({
                                         type="button"
                                         onClick={() => removeFile(index)}
                                         disabled={isUploading}
-                                        title={isUploading ? "Đang tải lên, không thể xoá" : "Xoá tệp"}
+                                        title={isUploading ? t("cannotRemoveWhileUploading") : t("removeFile")}
                                         className={`absolute top-0 right-0 bg-red-500 text-white p-0.5 rounded-bl z-10 ${isUploading ? "cursor-not-allowed opacity-40" : "opacity-80 hover:opacity-100"}`}
                                     >
                                         <X size={12} />
@@ -797,7 +797,7 @@ export function ChatInterface({
                             suppressContentEditableWarning
                             role="textbox"
                             aria-multiline="true"
-                            data-placeholder={`Nhập tin nhắn gửi tới ${targetLabel}...`}
+                            data-placeholder={`${t("messagePlaceholderPrefix")} ${targetLabel}...`}
                             style={{ fontSize: "var(--chat-font-size, 15px)" }}
                             className={`min-w-0 max-h-[150px] overflow-y-auto bg-neutral-200/75 rounded-3xl py-2 px-4 flex-1 border-none outline-none focus:ring-0 empty:before:content-[attr(data-placeholder)] empty:before:text-gray-400 empty:before:pointer-events-none ${MARKDOWN_PROSE_CLASS}`}
                             onInput={handleInput}

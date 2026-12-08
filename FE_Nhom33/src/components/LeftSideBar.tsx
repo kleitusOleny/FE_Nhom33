@@ -21,11 +21,14 @@ import {
 } from "@/store/slice/chatSlice";
 import { conversationKey } from "@/store/slice/unreadSlice";
 import { countUnreadMessages } from "@/utils/unreadUtil";
+import { useLanguage } from "@/i18n/LanguageContext";
 import type { AppDispatch, RootState } from "@/store/store";
 
 const formatLastMessage = (
   message: ChatMessage | undefined,
-  currentUsername: string
+  currentUsername: string,
+  youLabel: string,
+  attachmentLabel: string
 ): string => {
   if (!message?.mes) return "";
 
@@ -42,7 +45,7 @@ const formatLastMessage = (
       } else if (typeof parsed.content === "string" && parsed.content.trim()) {
         preview = parsed.content;
       } else if (Array.isArray(parsed.attachment) && parsed.attachment.length > 0) {
-        preview = "[Tệp đính kèm]";
+        preview = attachmentLabel;
       }
     }
   } catch {
@@ -57,10 +60,11 @@ const formatLastMessage = (
     .trim();
 
   if (!preview) return "";
-  return message.name === currentUsername ? `Bạn: ${preview}` : preview;
+  return message.name === currentUsername ? `${youLabel}: ${preview}` : preview;
 };
 
 export default function LeftSideBar() {
+  const { t } = useLanguage();
   const dispatch = useDispatch<AppDispatch>();
   const { userList, currentTarget, onlineUsers, loadingUserList, peopleHistory, roomHistory, profiles, pinnedChats } = useSelector(
     (state: RootState) => state.chat
@@ -172,7 +176,7 @@ export default function LeftSideBar() {
   const handleAddUser = () => {
     const targetName = keyword.trim();
     if (!targetName) {
-      setActionError("Vui lòng nhập tên người dùng vào ô tìm kiếm");
+      setActionError(t("enterUsernameSearch"));
       return;
     }
 
@@ -194,7 +198,7 @@ export default function LeftSideBar() {
   const handleAddGroup = () => {
     const targetName = keyword.trim();
     if (!targetName) {
-      setActionError("Vui lòng nhập tên nhóm vào ô tìm kiếm");
+      setActionError(t("enterGroupSearch"));
       return;
     }
 
@@ -236,7 +240,7 @@ export default function LeftSideBar() {
     if (WebsocketInstance.getInstance().getSocket?.readyState === WebSocket.OPEN) {
       chatSocketService.logout();
     } else {
-      alert("Không thể đăng xuất. Kết nối WebSocket chưa được thiết lập");
+      alert(t("logoutSocketError"));
     }
   };
 
@@ -265,7 +269,7 @@ export default function LeftSideBar() {
           <Popover.Trigger asChild>
             <button
               type="button"
-              title="Menu tài khoản"
+              title={t("accountMenu")}
               className="w-11 h-11 rounded-2xl bg-white border border-gray-200 text-indigo-600 flex items-center justify-center shadow-xs shrink-0 hover:bg-indigo-50 transition-colors cursor-pointer"
             >
               <BsPeopleFill size={18} />
@@ -287,7 +291,7 @@ export default function LeftSideBar() {
                 className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg hover:bg-gray-100 transition-colors text-left cursor-pointer"
               >
                 <Settings size={16} />
-                <span>Cài đặt</span>
+                <span>{t("settings")}</span>
               </button>
               <div className="my-1 h-px bg-gray-100" />
               <button
@@ -296,7 +300,7 @@ export default function LeftSideBar() {
                 className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-red-600 hover:bg-red-50 transition-colors text-left cursor-pointer"
               >
                 <LogOut size={16} />
-                <span>Đăng xuất</span>
+                <span>{t("logout")}</span>
               </button>
             </Popover.Content>
           </Popover.Portal>
@@ -306,7 +310,7 @@ export default function LeftSideBar() {
 
         {groupChats.length === 0 && !loadingUserList ? (
           <div
-            title="Chưa có nhóm nào"
+            title={t("noGroups")}
             className="w-11 h-11 rounded-full border border-dashed border-gray-300 flex items-center justify-center text-gray-400 shrink-0"
           >
             <BsPeopleFill size={16} />
@@ -354,13 +358,13 @@ export default function LeftSideBar() {
         <div className="flex-1 overflow-y-auto divide-y divide-gray-100">
           {loadingUserList && dmChats.length === 0 ? (
             <div className="p-6 text-center text-xs text-gray-400">
-              Đang tải danh sách cuộc trò chuyện...
+              {t("loadingChats")}
             </div>
           ) : dmChats.length === 0 ? (
             <div className="p-6 text-center text-xs text-gray-400">
               {filterTab === "pinned"
-                ? "Chưa có cuộc trò chuyện nào được ghim"
-                : "Không có cuộc trò chuyện nào"}
+                ? t("noPinnedChats")
+                : t("noChats")}
             </div>
           ) : (
             dmChats.map((chat) => {
@@ -385,7 +389,12 @@ export default function LeftSideBar() {
                   isPinned={isPinned}
                   avatarUrl={profile?.avatar}
                   displayName={profile?.displayName}
-                  lastMessageText={formatLastMessage(lastMessage, currentUsername)}
+                  lastMessageText={formatLastMessage(
+                    lastMessage,
+                    currentUsername,
+                    t("you"),
+                    t("attachmentLabel")
+                  )}
                   unreadCount={countUnreadMessages(
                     history,
                     unreadLastRead[conversationKey(0, chat.name)],
