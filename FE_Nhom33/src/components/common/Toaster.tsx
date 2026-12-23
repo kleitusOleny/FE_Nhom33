@@ -26,13 +26,22 @@ const STYLES: Record<ToastType, string> = {
   reconnect: "border-sky-200 bg-sky-50 text-sky-800",
 };
 
+/** Số toast hiển thị tối đa; toast cũ hơn bị đẩy ra để không che danh sách tin nhắn. */
+const MAX_VISIBLE = 3;
+
 export function Toaster() {
   const [items, setItems] = useState<ToastItem[]>([]);
 
   useEffect(() => {
     const unsubscribe = subscribeToast((item: ToastItem) => {
       if (localStorage.getItem("toast_enabled") === "false") return;
-      setItems((prev) => [...prev, item]);
+      setItems((prev) => {
+        const last = prev[prev.length - 1];
+        if (last && last.message === item.message && last.type === item.type) {
+          return prev;
+        }
+        return [...prev, item].slice(-MAX_VISIBLE);
+      });
       window.setTimeout(() => {
         setItems((prev) => prev.filter((current) => current.id !== item.id));
       }, 3500);
@@ -43,7 +52,7 @@ export function Toaster() {
   if (items.length === 0) return null;
 
   return (
-    <div className="fixed top-4 right-4 z-[2000] flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2">
+    <div className="fixed top-4 right-4 z-[1700] flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2">
       {items.map((item) => {
         const Icon = ICONS[item.type];
         return (

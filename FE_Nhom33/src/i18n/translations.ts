@@ -51,6 +51,40 @@ export const translations = {
     englishDesc: "English interface",
     languageChanged: "Đã chuyển sang Tiếng Việt.",
 
+    // NotificationSettings
+    desktopNotification: "Thông báo desktop khi tab ẩn",
+    desktopNotificationDesc: "Nhận thông báo ngay cả khi không ở tab chat.",
+    browserPermission: "Quyền trình duyệt",
+    notificationPermissionGranted: "Đã cấp phép",
+    notificationPermissionDenied: "Đã từ chối",
+    notificationPermissionDefault: "Chưa hỏi",
+    notificationPermissionUnsupported: "Không hỗ trợ",
+    notificationPermissionWarning: "Trình duyệt chưa cấp quyền thông báo. Hãy bật lại trong cài đặt trang.",
+    desktopNotificationEnabled: "Đã bật thông báo desktop.",
+    desktopNotificationDisabled: "Đã tắt thông báo desktop.",
+    requestNotificationPermission: "Yêu cầu quyền thông báo",
+    notificationDeniedHint: "Quyền thông báo bị từ chối. Hãy vào cài đặt trình duyệt để bật lại.",
+    notificationDefaultHint: "Trình duyệt chưa được hỏi quyền thông báo. Nhấn nút dưới để yêu cầu.",
+
+    // AppearanceSettings
+    bubbleColor: "Màu bong bóng tin nhắn",
+    bubbleColorDesc: "Chọn màu cho bong bóng tin nhắn của bạn.",
+    chatWallpaper: "Hình nền khung chat",
+    chatWallpaperDesc: "Chọn hình nền cho khung trò chuyện.",
+    appearanceApplied: "Thay đổi được áp dụng ngay và lưu trên thiết bị này.",
+
+    // PrivacySettings
+    privacy: "Riêng tư",
+    privacyDesc: "Quản lý giờ yên tĩnh, nội dung thông báo và tiết kiệm dữ liệu.",
+    quietHours: "Giờ yên tĩnh (DND)",
+    quietHoursDesc: "Tắt âm thanh, toast và thông báo desktop trong khung giờ này.",
+    quietFrom: "Từ",
+    quietTo: "Đến",
+    hideNotificationContent: "Ẩn nội dung thông báo",
+    hideNotificationContentDesc: "Chỉ hiển thị tiêu đề chung thay vì tên người gửi + tin nhắn.",
+    dataSaver: "Tiết kiệm dữ liệu",
+    dataSaverDesc: "Không tải tự động ảnh/đính kèm và xem trước link.",
+
     // LeftSideBar, Search, ChatFilterBar
     accountMenu: "Menu tài khoản",
     logout: "Đăng xuất",
@@ -136,6 +170,10 @@ export const translations = {
     muteConversation: "Tắt thông báo hội thoại",
     unmutedToast: "Đã bật thông báo cho hội thoại này",
     mutedToast: "Đã tắt thông báo cho hội thoại này",
+    openMenu: "Mở menu",
+    closeChatPanel: "Đóng bảng trò chuyện",
+    sendMessage: "Gửi tin nhắn",
+    sendMessageFailed: "Gửi tin nhắn thất bại, vui lòng thử lại.",
     startConversation: "Bắt đầu cuộc trò chuyện...",
     replyingTo: "Đang trả lời",
     messageLabel: "Tin nhắn",
@@ -194,6 +232,40 @@ export const translations = {
     english: "English",
     englishDesc: "Default English",
     languageChanged: "Switched to English.",
+
+    // NotificationSettings
+    desktopNotification: "Desktop notifications when tab hidden",
+    desktopNotificationDesc: "Receive notifications even when not on the chat tab.",
+    browserPermission: "Browser permission",
+    notificationPermissionGranted: "Granted",
+    notificationPermissionDenied: "Denied",
+    notificationPermissionDefault: "Not asked",
+    notificationPermissionUnsupported: "Unsupported",
+    notificationPermissionWarning: "Browser has not granted notification permission. Enable in site settings.",
+    desktopNotificationEnabled: "Desktop notifications enabled.",
+    desktopNotificationDisabled: "Desktop notifications disabled.",
+    requestNotificationPermission: "Request notification permission",
+    notificationDeniedHint: "Notification permission denied. Enable it in browser settings.",
+    notificationDefaultHint: "Browser hasn't been asked for notification permission. Click below to request.",
+
+    // AppearanceSettings
+    bubbleColor: "Message bubble color",
+    bubbleColorDesc: "Choose color for your message bubbles.",
+    chatWallpaper: "Chat background",
+    chatWallpaperDesc: "Choose background for the chat area.",
+    appearanceApplied: "Changes apply immediately and are saved on this device.",
+
+    // PrivacySettings
+    privacy: "Privacy",
+    privacyDesc: "Manage quiet hours, notification content, and data saver.",
+    quietHours: "Quiet hours (DND)",
+    quietHoursDesc: "Silence sounds, toasts, and desktop notifications during this window.",
+    quietFrom: "From",
+    quietTo: "To",
+    hideNotificationContent: "Hide notification content",
+    hideNotificationContentDesc: "Show generic title instead of sender name + message text.",
+    dataSaver: "Data saver",
+    dataSaverDesc: "Don't auto-load images/attachments and link previews.",
 
     // LeftSideBar, Search, ChatFilterBar
     accountMenu: "Account menu",
@@ -280,6 +352,10 @@ export const translations = {
     muteConversation: "Mute notifications",
     unmutedToast: "Notifications unmuted for this conversation",
     mutedToast: "Notifications muted for this conversation",
+    openMenu: "Open menu",
+    closeChatPanel: "Close chat panel",
+    sendMessage: "Send message",
+    sendMessageFailed: "Failed to send message, please try again.",
     startConversation: "Start the conversation...",
     replyingTo: "Replying to",
     messageLabel: "Message",

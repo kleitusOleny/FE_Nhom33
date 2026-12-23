@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ExternalLink, X } from "lucide-react";
 import { fetchLinkPreview, type LinkPreviewData } from "@/services/linkPreviewService";
+import { isDataSaver } from "@/utils/chatAppearance";
 
 interface LinkPreviewProps {
     url: string;
@@ -8,11 +9,13 @@ interface LinkPreviewProps {
 }
 
 export function LinkPreview({ url, isOwner = false }: LinkPreviewProps) {
+    const dataSaver = isDataSaver();
     const [result, setResult] = useState<{ url: string; data: LinkPreviewData | null } | null>(null);
     const [imgErrorUrl, setImgErrorUrl] = useState<string | null>(null);
     const [dismissedUrl, setDismissedUrl] = useState<string | null>(null);
 
     useEffect(() => {
+        if (dataSaver) return;
         let cancelled = false;
 
         fetchLinkPreview(url).then((res) => {
@@ -24,10 +27,23 @@ export function LinkPreview({ url, isOwner = false }: LinkPreviewProps) {
         return () => {
             cancelled = true;
         };
-    }, [url]);
+    }, [url, dataSaver]);
 
     const data = result?.url === url ? result.data : null;
-    if (!data || dismissedUrl === url) return null;
+    if (dataSaver || !data || dismissedUrl === url) {
+        // Data saver mode: render plain link only
+        return (
+            <a
+                href={url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 p-2 text-gray-800 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
+            >
+                <ExternalLink size={16} className="shrink-0 text-indigo-500" />
+                <span className="truncate text-sm">{url}</span>
+            </a>
+        );
+    }
 
     const imgError = imgErrorUrl === data.url;
 

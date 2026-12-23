@@ -9,6 +9,7 @@ import {chatSocketService} from "@/services/chatSocketService";
 import {extractFirstUrl} from "@/services/linkPreviewService";
 import {getAttachmentKind, getFileNameFromUrl} from "@/services/storageService";
 import {removeChatTarget, togglePinChat, unpinMessage, type ChatMessage} from "@/store/slice/chatSlice";
+import { toggleArchived } from "@/store/slice/archiveSlice";
 import type {AppDispatch, RootState} from "@/store/store";
 import {DateUtil} from "@/utils/DateUtil";
 import {isProfileMessage} from "@/utils/profileUtil";
@@ -74,6 +75,8 @@ export default function RightSideBar() {
     const {t} = useLanguage();
     const dispatch = useDispatch<AppDispatch>();
     const {currentTarget, roomHistory, peopleHistory, onlineUsers, profiles, pinnedMessages, pinnedChats} = useSelector((state: RootState) => state.chat);
+    const archivedKeys = useSelector((state: RootState) => state.archive.archived);
+    const currentUsername = (localStorage.getItem("username") || "").trim();
 
     const [leaveError, setLeaveError] = useState<string | null>(null);
     const pendingLeaveRoomRef = useRef("");
@@ -137,6 +140,11 @@ export default function RightSideBar() {
 
     const isActive = isGroup ? true : (onlineUsers[currentTarget.name] ?? false);
 
+    const isArchived = archivedKeys.includes(convKey);
+    const handleToggleArchive = () => {
+        dispatch(toggleArchived(convKey));
+    };
+
     const handleLeaveGroup = () => {
         setLeaveError(null);
         pendingLeaveRoomRef.current = currentTarget.name;
@@ -162,6 +170,11 @@ export default function RightSideBar() {
                     isActive={isActive}
                     onLeaveGroup={handleLeaveGroup}
                     leaveError={leaveError}
+                    conversationKey={convKey}
+                    messages={conversationMessages}
+                    currentUsername={currentUsername}
+                    isArchived={isArchived}
+                    onToggleArchive={handleToggleArchive}
                 />) : (<UserChatInfo
                     name={currentTarget.name}
                     displayName={targetProfile?.displayName}
@@ -175,6 +188,11 @@ export default function RightSideBar() {
                     onTogglePinChat={handleTogglePinChat}
                     onUnpin={handleUnpin}
                     isActive={isActive}
+                    conversationKey={convKey}
+                    messages={conversationMessages}
+                    currentUsername={currentUsername}
+                    isArchived={isArchived}
+                    onToggleArchive={handleToggleArchive}
                 />)}
         </aside>);
 }

@@ -26,6 +26,17 @@ const isVideoUrl = (url: string) => {
 };
 
 /**
+ * Tên hiển thị của ảnh: lấy từ đoạn cuối URL. Nhiều CDN trả về URL dạng
+ * `.../800/600` hoặc không có tên nên khi chỉ còn một con số (hoặc fallback
+ * "attachment") thì ẩn tiêu đề thay vì hiện "600".
+ */
+const getDisplayTitle = (url: string): string => {
+  const name = getFileNameFromUrl(url);
+  if (name === "attachment" || /^\d+(x\d+)?$/.test(name)) return "";
+  return name;
+};
+
+/**
  * Trình xem ảnh/video toàn màn hình: zoom, kéo ảnh, chuyển ảnh, tải xuống.
  * Mở bằng `openImageViewer(urls, index)` từ bất kỳ component nào.
  */
@@ -42,6 +53,7 @@ export function ImageViewer() {
 
   const currentUrl = viewer.urls[viewer.index] ?? "";
   const isVideo = currentUrl ? isVideoUrl(currentUrl) : false;
+  const displayTitle = currentUrl ? getDisplayTitle(currentUrl) : "";
   const total = viewer.urls.length;
   const hasPrev = viewer.index > 0;
   const hasNext = viewer.index < total - 1;
@@ -111,15 +123,18 @@ export function ImageViewer() {
           className="fixed inset-0 z-[1800] flex flex-col bg-black/95 select-none"
           onClick={() => closeImageViewer()}
         >
-          <div className="flex items-center justify-between gap-3 px-4 py-3 text-white">
-            <p className="min-w-0 truncate text-sm font-medium">
-              {getFileNameFromUrl(currentUrl)}
+          {/* Thanh tiêu đề tối mờ: icon trắng đọc được trên cả ảnh sáng */}
+          <div className="flex items-center justify-between gap-3 border-b border-white/10 bg-black/60 px-4 py-3 text-white backdrop-blur-sm">
+            <div className="flex min-w-0 items-center gap-2">
+              {displayTitle && (
+                <p className="min-w-0 truncate text-sm font-medium">{displayTitle}</p>
+              )}
               {total > 1 && (
-                <span className="ml-2 text-xs text-white/60">
+                <span className="shrink-0 text-xs text-white/60">
                   {viewer.index + 1} / {total}
                 </span>
               )}
-            </p>
+            </div>
             <div className="flex shrink-0 items-center gap-1">
               {!isVideo && (
                 <>
@@ -240,7 +255,7 @@ export function ImageViewer() {
 
           {total > 1 && (
             <div
-              className="flex gap-2 overflow-x-auto px-4 py-3"
+              className="flex gap-2 overflow-x-auto border-t border-white/10 bg-black/60 px-4 py-3"
               onClick={(event) => event.stopPropagation()}
             >
               {viewer.urls.map((url, index) => (
@@ -264,7 +279,7 @@ export function ImageViewer() {
             </div>
           )}
 
-          <p className="pb-3 text-center text-[11px] text-white/50">
+          <p className="border-t border-white/10 bg-black/60 py-2 text-center text-[11px] text-white/70">
             Nhấn vào ảnh để zoom, kéo để di chuyển, dùng ← → để chuyển ảnh, Esc để đóng
           </p>
         </motion.div>

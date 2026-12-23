@@ -62,6 +62,21 @@ const unreadSlice = createSlice({
       state.lastRead[action.payload.key] = action.payload.at ?? new Date().toISOString();
       saveLastRead(state.lastRead);
     },
+    /** Đánh dấu hội thoại là chưa đọc: set lastRead ngay trước tin nhắn mới nhất (hoặc xóa lastRead). */
+    markUnread(state, action: PayloadAction<string>) {
+      const key = action.payload;
+      // Xóa lastRead để coi như chưa đọc toàn bộ
+      delete state.lastRead[key];
+      saveLastRead(state.lastRead);
+    },
+    /** Đánh dấu tất cả hội thoại là đã đọc (cập nhật lastRead = now cho tất cả keys trong userList). */
+    markAllRead(state, action: PayloadAction<string[]>) {
+      const now = new Date().toISOString();
+      for (const key of action.payload) {
+        state.lastRead[key] = now;
+      }
+      saveLastRead(state.lastRead);
+    },
     toggleMuteConversation(state, action: PayloadAction<string>) {
       const key = action.payload;
       state.muted = state.muted.includes(key)
@@ -75,7 +90,7 @@ const unreadSlice = createSlice({
   },
 });
 
-export const { markRead, toggleMuteConversation, resetUnread } = unreadSlice.actions;
+export const { markRead, markUnread, markAllRead, toggleMuteConversation, resetUnread } = unreadSlice.actions;
 export default unreadSlice.reducer;
 
 /** Trạng thái tắt thông báo, dùng được ngoài React (vd. trong useChatSocket). */

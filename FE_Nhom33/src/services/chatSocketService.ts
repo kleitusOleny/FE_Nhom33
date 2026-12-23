@@ -1,6 +1,7 @@
 import { WebsocketInstance } from "@/socket/WebsocketInstance";
 import { WebSocketEvent } from "@/socket/types/WebSoketMessage";
 import type { ChatTarget } from "@/store/slice/chatSlice";
+import { escapeAstral } from "@/utils/astralEscape";
 
 export const chatSocketService = {
   fetchUserList() {
@@ -20,7 +21,7 @@ export const chatSocketService = {
     WebsocketInstance.getInstance().send(WebSocketEvent.SEND_CHAT_TO_PEOPLE, {
       type: target.type === 1 ? "room" : "people",
       to: target.name,
-      mes,
+      mes: escapeAstral(mes),
     });
   },
 

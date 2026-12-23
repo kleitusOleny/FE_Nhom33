@@ -55,7 +55,13 @@ const formatLimit = (bytes: number) => `${Math.round(bytes / Math.pow(1024, 2))}
 const getUploadErrorMessage = (error: unknown): string => {
     if (axios.isAxiosError(error)) {
         if (!error.response) {
-            return "Không kết nối được API upload. Kiểm tra VITE_SERVER_URL và CORS của backend."
+            if (import.meta.env.DEV) {
+                console.warn(
+                    "Upload API không phản hồi. Kiểm tra VITE_SERVER_URL và CORS của backend.",
+                    error
+                )
+            }
+            return "Không tải được tệp, thử lại sau."
         }
         if (error.response.status >= 500) {
             return "API upload đang lỗi, vui lòng thử lại sau."
@@ -172,7 +178,7 @@ export async function uploadAttachment(
         const { result, ...cloudinaryData } = uploadDetail
 
         if (!result) {
-            return { result: false, message: "Không lấy được chữ ký upload.", url: "" }
+            return { result: false, message: "Không tải được tệp, thử lại sau.", url: "" }
         }
 
         const formData = new FormData()
@@ -252,7 +258,7 @@ export async function uploadMultipleAttachments(
         const signatureResponse = await storageApi.getMultipleUploadUrls(folder, fileNames, "auto")
 
         if (!signatureResponse.result || signatureResponse.signatures.length !== processedFiles.length) {
-            return { result: false, message: "Lỗi lấy chữ ký từ server.", attachments: [], errors }
+            return { result: false, message: "Không tải được tệp, thử lại sau.", attachments: [], errors }
         }
 
         const progressValues = new Array(processedFiles.length).fill(0)

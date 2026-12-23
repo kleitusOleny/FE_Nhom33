@@ -1,5 +1,12 @@
 import { useState } from "react";
-import type { PinnedMessage } from "@/store/slice/chatSlice";
+import type { ChatMessage, PinnedMessage } from "@/store/slice/chatSlice";
+import { exportConversation, type ExportFormat } from "@/utils/exportChat";
+import {
+  getSavedMessagesSnapshot,
+  parseSavedMessagesSnapshot,
+  subscribeSavedMessages,
+  toggleSavedMessage,
+} from "@/utils/bookmarks";
 import { DateUtil } from "@/utils/DateUtil";
 import { formatMessagePreview } from "@/utils/markdownUtil";
 import { openImageViewer } from "@/utils/imageViewer";
@@ -11,6 +18,7 @@ import {
   BsPersonPlus,
   BsImage,
   BsFileEarmarkText,
+  BsFiletypePdf,
   BsLink45Deg,
   BsChevronDown,
   BsChevronUp,
@@ -19,7 +27,11 @@ import {
   BsShieldX,
   BsClipboard,
   BsShare,
+  BsBookmarkStar,
+  BsArchive,
+  BsDownload,
 } from "react-icons/bs";
+import { useMemo, useSyncExternalStore } from "react";
 
 export function QuickActions({
   isGroup = false,
@@ -209,6 +221,163 @@ export function InviteLinkSection({ roomName = "" }: { roomName?: string }) {
           {t("share")}
         </button>
       </div>
+    </div>
+  );
+}
+
+// Khối công cụ hội thoại: lưu trữ + xuất dữ liệu
+export function ConversationToolsSection({
+  conversationName = "",
+  messages = [],
+  currentUsername = "",
+  isArchived = false,
+  onToggleArchive,
+}: {
+  conversationName?: string;
+  messages?: ChatMessage[];
+  currentUsername?: string;
+  isArchived?: boolean;
+  onToggleArchive?: () => void;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+
+  const handleExport = (format: ExportFormat) => {
+    if (!conversationName) return;
+    exportConversation(conversationName, messages, format, currentUsername);
+  };
+
+  return (
+    <div className="p-4 border-b border-gray-100">
+      <button
+        type="button"
+        onClick={() => setIsOpen(!isOpen)}
+        className="w-full flex items-center justify-between text-sm font-semibold text-gray-700 hover:text-gray-900 cursor-pointer"
+      >
+        <div className="flex items-center gap-2">
+          <BsDownload size={16} className="text-gray-500" />
+          <span>Công cụ hội thoại</span>
+        </div>
+        {isOpen ? <BsChevronUp size={14} /> : <BsChevronDown size={14} />}
+      </button>
+
+      {isOpen && (
+        <div className="mt-3 space-y-2 text-xs">
+          <button
+            type="button"
+            onClick={onToggleArchive}
+            className="flex w-full items-center gap-2 rounded-lg p-2 text-left text-gray-700 transition hover:bg-gray-100 cursor-pointer"
+          >
+            <BsArchive size={14} className="text-gray-500" />
+            {isArchived ? "Bỏ lưu trữ hội thoại" : "Lưu trữ hội thoại"}
+          </button>
+
+          <div>
+            <p className="mb-1 px-2 text-[11px] font-medium uppercase tracking-wide text-gray-400">
+              Xuất hội thoại
+            </p>
+            <div className="flex gap-1.5 px-1">
+              {(["md", "json", "txt"] as ExportFormat[]).map((format) => (
+                <button
+                  key={format}
+                  type="button"
+                  onClick={() => handleExport(format)}
+                  className="flex-1 rounded-lg border border-gray-200 px-2 py-1.5 font-medium text-gray-700 transition hover:bg-gray-50 cursor-pointer"
+                >
+                  .{format}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => handleExport("pdf")}
+                className="flex-1 rounded-lg border border-gray-200 px-2 py-1.5 font-medium text-gray-700 transition hover:bg-gray-50 cursor-pointer flex items-center justify-center gap-1"
+              >
+                <BsFiletypePdf size={14} />
+                PDF
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Khối "Tin nhắn đã lưu"
+export function SavedMessagesSection({
+  conversationKey = "",
+  conversationName = "",
+}: {
+  conversationKey?: string;
+  conversationName?: string;
+}) {
+  const [isOpen, setIsOpen] = useState(true);
+  const savedSnapshot = useSyncExternalStore(
+    subscribeSavedMessages,
+    getSavedMessagesSnapshot,
+    getSavedMessagesSnapshot
+  );
+  const items = useMemo(() => parseSavedMessagesSnapshot(savedSnapshot), [savedSnapshot]);
+  const visible = items.filter((item) =>
+    conversationKey ? item.key === conversationKey : true
+  );
+
+  return (
+    <div className="p-4 border-b border-gray-100">
+      <button
+        type="button"
+        onClick={() => setIsOpen(!isOpen)}
+        className="w-full flex items-center justify-between text-sm font-semibold text-gray-700 hover:text-gray-900 cursor-pointer"
+      >
+        <div className="flex items-center gap-2">
+          <BsBookmarkStar size={16} className="text-gray-500" />
+          <span>Tin nhắn đã lưu ({visible.length})</span>
+        </div>
+        {isOpen ? <BsChevronUp size={14} /> : <BsChevronDown size={14} />}
+      </button>
+
+      {isOpen &&
+        (visible.length === 0 ? (
+          <p className="mt-3 text-center text-xs text-gray-400">
+            Chưa có tin nhắn nào được lưu
+          </p>
+        ) : (
+          <div className="mt-3 space-y-1.5">
+            {visible.map((item) => (
+              <div
+                key={`${item.key}-${item.messageId}`}
+                className="group flex items-start gap-2 rounded-lg border border-gray-200 bg-gray-50 px-2 py-1.5"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    window.dispatchEvent(
+                      new CustomEvent("chat:jump-to-message", { detail: item.messageId })
+                    );
+                  }}
+                  className="min-w-0 flex-1 text-left cursor-pointer"
+                >
+                  <p className="truncate text-[11px] font-semibold text-indigo-600">
+                    {item.name}
+                    {conversationName === "" && item.conversationName
+                      ? ` · ${item.conversationName}`
+                      : ""}
+                  </p>
+                  <p className="truncate text-[11px] text-gray-500">{item.preview}</p>
+                </button>
+                <button
+                  type="button"
+                  aria-label="Bỏ lưu"
+                  onClick={() => {
+                    toggleSavedMessage(item);
+                  }}
+                  className="shrink-0 rounded p-0.5 text-gray-400 opacity-0 transition hover:text-red-500 group-hover:opacity-100 cursor-pointer"
+                >
+                  <BsTrash size={12} />
+                </button>
+              </div>
+            ))}
+          </div>
+        ))}
     </div>
   );
 }

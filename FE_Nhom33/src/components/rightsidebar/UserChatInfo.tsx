@@ -1,8 +1,8 @@
 import { useState } from "react";
-import type { PinnedMessage } from "@/store/slice/chatSlice";
+import type { ChatMessage, PinnedMessage } from "@/store/slice/chatSlice";
 import { openImageViewer } from "@/utils/imageViewer";
 import { useLanguage } from "@/i18n/LanguageContext";
-import { QuickActions, MediaSection, FilesSection, LinksSection, PinnedSection, PrivacySection, type SharedFile, type SharedLink } from "./SharedSections.tsx";
+import { QuickActions, MediaSection, FilesSection, LinksSection, PinnedSection, PrivacySection, SavedMessagesSection, ConversationToolsSection, type SharedFile, type SharedLink } from "./SharedSections.tsx";
 
 interface UserChatInfoProps {
     name?: string;
@@ -17,6 +17,11 @@ interface UserChatInfoProps {
     onTogglePinChat?: () => void;
     onUnpin?: (messageId: number) => void;
     isActive?: boolean;
+    conversationKey?: string;
+    messages?: ChatMessage[];
+    currentUsername?: string;
+    isArchived?: boolean;
+    onToggleArchive?: () => void;
 }
 
 export default function UserChatInfo({
@@ -32,6 +37,11 @@ export default function UserChatInfo({
     onTogglePinChat,
     onUnpin,
     isActive = true,
+    conversationKey = "",
+    messages = [],
+    currentUsername = "",
+    isArchived = false,
+    onToggleArchive,
 }: UserChatInfoProps) {
     const { t } = useLanguage();
     const [openPinned, setOpenPinned] = useState(false);
@@ -81,6 +91,14 @@ export default function UserChatInfo({
                 onUnpin={onUnpin}
             />
             <MediaSection media={media}/>
+            <SavedMessagesSection conversationKey={conversationKey} />
+            <ConversationToolsSection
+                conversationName={name}
+                messages={messages}
+                currentUsername={currentUsername}
+                isArchived={isArchived}
+                onToggleArchive={onToggleArchive}
+            />
             <FilesSection files={files} />
             <LinksSection links={links} />
             <PrivacySection isGroup={false} />
