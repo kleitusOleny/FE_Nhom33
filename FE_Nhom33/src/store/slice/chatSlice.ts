@@ -94,6 +94,8 @@ interface ChatState {
   loadingUserList: boolean;
   loadingMessages: boolean;
   error: string | null;
+  /** Track last fetched page per conversation for pagination */
+  pageTracker: Record<string, { page: number; hasMore: boolean }>;
 }
 
 const initialState: ChatState = {
@@ -108,6 +110,7 @@ const initialState: ChatState = {
   loadingUserList: false,
   loadingMessages: false,
   error: null,
+  pageTracker: {},
 };
 
 const mergeProfiles = (
@@ -136,6 +139,59 @@ const chatSlice = createSlice({
       state.error = action.payload;
       state.loadingUserList = false;
       state.loadingMessages = false;
+    },
+    /** Prepend older messages to a conversation, deduplicating by message id */
+    prependOlderMessages(
+      state,
+      action: PayloadAction<{
+        targetName: string;
+        type: 0 | 1;
+        messages: ChatMessage[];
+        hasMore: boolean;
+      }>
+    ) {
+      const { targetName, type, messages, hasMore } = action.payload;
+      if (!messages.length) {
+        state.loadingMessages = false;
+        return;
+      }
+
+      const key = `${type}-${targetName}`;
+      const sorted = [...messages].sort((a, b) => a.id - b.id);
+
+      // Dedupe by id against existing messages (same logic as addIncomingMessage)
+      const existingIds = new Set<number>();
+      if (type === 1) {
+        const room = state.roomHistory[targetName];
+        if (room) {
+          room.messages.forEach((m) => existingIds.add(m.id));
+          const newMessages = sorted.filter((m) => !existingIds.has(m.id));
+          room.messages = [...newMessages, ...room.messages];
+        }
+      } else {
+        const list = state.peopleHistory[targetName] ?? [];
+        list.forEach((m) => existingIds.add(m.id));
+        const newMessages = sorted.filter((m) => !existingIds.has(m.id));
+        state.peopleHistory[targetName] = [...newMessages, ...list];
+      }
+
+      // Update page tracker
+      const tracker = state.pageTracker[key] ?? { page: 1, hasMore: true };
+      tracker.page += 1;
+      tracker.hasMore = hasMore;
+      state.pageTracker[key] = tracker;
+
+      state.loadingMessages = false;
+      mergeProfiles(state, extractProfilesFromMessages(sorted));
+    },
+    /** Initialize/reset page tracker for a conversation (called on conversation switch) */
+    setPageTracker(
+      state,
+      action: PayloadAction<{ targetName: string; type: 0 | 1; page: number; hasMore: boolean }>
+    ) {
+      const { targetName, type, page, hasMore } = action.payload;
+      const key = `${type}-${targetName}`;
+      state.pageTracker[key] = { page, hasMore };
     },
     setUserList(state, action: PayloadAction<ChatTarget[]>) {
       state.userList = action.payload;
@@ -331,6 +387,8 @@ export const {
   setLoadingUserList,
   setLoadingMessages,
   setChatError,
+  prependOlderMessages,
+  setPageTracker,
   setUserList,
   setCurrentTarget,
   openOrAddChatTarget,

@@ -1,5 +1,9 @@
+import { config } from "@/config";
+import { isDemoMode } from "@/services/demo/demoMode";
+
+// ponytail: key beta công khai chỉ dùng cho demo offline; production phải cấp VITE_GIPHY_KEY.
 const DEMO_KEY = "dc6zaTOxFJmzC";
-const API_KEY = (import.meta.env.VITE_GIPHY_KEY || DEMO_KEY).trim();
+const getApiKey = () => config.giphyKey || (isDemoMode() ? DEMO_KEY : "");
 const BASE_URL = "https://api.giphy.com/v1/gifs";
 
 export const GIPHY_PAGE_SIZE = 24;
@@ -63,8 +67,11 @@ const requestGifs = async (
     offset: number,
     query?: string
 ): Promise<GiphyGif[]> => {
+    const apiKey = getApiKey();
+    if (!apiKey) return [];
+
     const params = new URLSearchParams({
-        api_key: API_KEY,
+        api_key: apiKey,
         limit: String(GIPHY_PAGE_SIZE),
         offset: String(offset),
         rating: "pg-13",

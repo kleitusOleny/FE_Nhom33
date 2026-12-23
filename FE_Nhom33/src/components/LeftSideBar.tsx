@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useCallback } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import * as Popover from "@radix-ui/react-popover";
 import { LogOut, Settings } from "lucide-react";
 import { BsPeopleFill } from "react-icons/bs";
 import Search from "@/components/leftsidebar/Search.tsx";
-import ChatFilterBar from "@/components/leftsidebar/ChatFilterBar.tsx";
+import ChatFilterBar, { type ChatFilterTab } from "@/components/leftsidebar/ChatFilterBar.tsx";
 import UserChatItem from "@/components/leftsidebar/UserChatItem.tsx";
 import GroupChatItem from "@/components/leftsidebar/GroupChatItem.tsx";
 import SettingsModal from "@/components/settings/SettingsModal.tsx";
@@ -19,10 +19,17 @@ import {
   type ChatMessage,
   type ChatTarget,
 } from "@/store/slice/chatSlice";
-import { conversationKey } from "@/store/slice/unreadSlice";
+import { conversationKey, markUnread, markAllRead } from "@/store/slice/unreadSlice";
 import { countUnreadMessages } from "@/utils/unreadUtil";
-import { useLanguage } from "@/i18n/LanguageContext";
+import {
+  getDraftsSnapshot,
+  parseDraftsSnapshot,
+  previewFromDraftHtml,
+  subscribeDrafts,
+} from "@/utils/drafts";
+import { searchAllConversations, type SearchResult, type SearchFilters } from "@/utils/searchUtil";
 import type { AppDispatch, RootState } from "@/store/store";
+import { useLanguage } from "@/i18n/LanguageContext";
 
 const formatLastMessage = (
   message: ChatMessage | undefined,
@@ -63,6 +70,17 @@ const formatLastMessage = (
   return message.name === currentUsername ? `${youLabel}: ${preview}` : preview;
 };
 
+const sortByRecent = (a: ChatTarget, b: ChatTarget, pinned: string[]) => {
+  const aPinned = pinned.includes(`${a.type}-${a.name}`) ? 1 : 0;
+  const bPinned = pinned.includes(`${b.type}-${b.name}`) ? 1 : 0;
+  if (bPinned !== aPinned) return bPinned - aPinned;
+  const time = (value?: string) => {
+    const parsed = Date.parse(value ?? "");
+    return Number.isNaN(parsed) ? 0 : parsed;
+  };
+  return time(b.actionTime) - time(a.actionTime);
+};
+
 export default function LeftSideBar() {
   const { t } = useLanguage();
   const dispatch = useDispatch<AppDispatch>();
@@ -70,15 +88,38 @@ export default function LeftSideBar() {
     (state: RootState) => state.chat
   );
   const unreadLastRead = useSelector((state: RootState) => state.unread.lastRead);
+  const archivedKeys = useSelector((state: RootState) => state.archive.archived);
   const currentUsername = (localStorage.getItem("username") || "").trim();
 
-  const [keyword, setKeyword] = useState("");
-  const [filterTab, setFilterTab] = useState<"priority" | "pinned">("priority");
+  const [keyword, setKeyword] = useState<string>("");
+  const [debouncedKeyword, setDebouncedKeyword] = useState<string>("");
+  const [filterTab, setFilterTab] = useState<ChatFilterTab>("priority");
+  const [searchFilters, setSearchFilters] = useState<SearchFilters>({});
+  const draftsSnapshot = useSyncExternalStore(
+    subscribeDrafts,
+    getDraftsSnapshot,
+    getDraftsSnapshot
+  );
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const pendingUserRef = useRef("");
   const pendingGroupRef = useRef("");
+
+  // Debounce the keyword, then derive results from the history already in Redux
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedKeyword(keyword.trim()), 150);
+    return () => window.clearTimeout(timer);
+  }, [keyword]);
+
+  const searchResults = useMemo<SearchResult[]>(
+    () =>
+      debouncedKeyword
+        ? searchAllConversations(peopleHistory, roomHistory, debouncedKeyword, searchFilters, currentUsername)
+        : [],
+    [debouncedKeyword, searchFilters, peopleHistory, roomHistory, currentUsername]
+  );
+  const showSearchResults = debouncedKeyword.length > 0;
 
   useEffect(() => {
     const ws = WebsocketInstance.getInstance();
@@ -168,9 +209,25 @@ export default function LeftSideBar() {
     };
   }, [dispatch]);
 
+  // Bản nháp hiện tại của từng hội thoại
+  const draftPreviews = useMemo(() => {
+    const drafts = parseDraftsSnapshot(draftsSnapshot);
+    const map: Record<string, string> = {};
+    userList.forEach((chat) => {
+      const key = `${chat.type}-${chat.name}`;
+      map[key] = drafts[key] ? previewFromDraftHtml(drafts[key]) : "";
+    });
+    return map;
+  }, [userList, draftsSnapshot]);
+
   const handleSearchChange = (value: string) => {
     setKeyword(value);
     if (actionError) setActionError(null);
+  };
+
+  const handleClearSearch = () => {
+    setKeyword("");
+    setDebouncedKeyword("");
   };
 
   const handleAddUser = () => {
@@ -217,19 +274,40 @@ export default function LeftSideBar() {
     chatSocketService.createRoom(targetName);
   };
 
-  const groupChats = userList.filter((chat) => chat.type === 1);
-  const dmChats = userList
-    .filter((chat) => {
-      if (chat.type !== 0) return false;
-      if (!chat.name.toLowerCase().includes(keyword.trim().toLowerCase())) return false;
-      if (filterTab === "pinned") return pinnedChats.includes(`0-${chat.name}`);
+  const isArchivedChat = (chat: ChatTarget) =>
+    archivedKeys.includes(`${chat.type}-${chat.name}`);
+
+  const getUnreadCount = (chat: ChatTarget) => {
+    const conversationMessages =
+      chat.type === 1 ? roomHistory[chat.name]?.messages : peopleHistory[chat.name];
+    return countUnreadMessages(
+      conversationMessages,
+      unreadLastRead[conversationKey(chat.type, chat.name)],
+      currentUsername
+    );
+  };
+
+  // Filter logic for chat list
+  const filteredUserList = useMemo(() => {
+    return userList.filter((chat) => {
+      if ((filterTab === "archived") !== isArchivedChat(chat)) return false;
+      if (filterTab === "pinned") {
+        const key = `${chat.type}-${chat.name}`;
+        if (!pinnedChats.includes(key)) return false;
+      }
+      if (filterTab === "unread") {
+        if (getUnreadCount(chat) === 0) return false;
+      }
       return true;
-    })
-    .sort((a, b) => {
-      const aPinned = pinnedChats.includes(`0-${a.name}`) ? 1 : 0;
-      const bPinned = pinnedChats.includes(`0-${b.name}`) ? 1 : 0;
-      return bPinned - aPinned;
     });
+  }, [userList, filterTab, pinnedChats, archivedKeys, roomHistory, peopleHistory, unreadLastRead, currentUsername]);
+
+  const groupChats = filteredUserList
+    .filter((chat) => chat.type === 1)
+    .sort((a, b) => sortByRecent(a, b, pinnedChats));
+  const dmChats = filteredUserList
+    .filter((chat) => chat.type === 0)
+    .sort((a, b) => sortByRecent(a, b, pinnedChats));
 
   const handleSelectChat = (chat: ChatTarget) => {
     dispatch(setCurrentTarget(chat));
@@ -244,6 +322,7 @@ export default function LeftSideBar() {
     }
   };
 
+  // Total unread count for document title
   useEffect(() => {
     const totalUnread = userList.reduce((total, chat) => {
       const conversationMessages =
@@ -260,6 +339,27 @@ export default function LeftSideBar() {
 
     document.title = totalUnread > 0 ? `(${totalUnread}) LongChat` : "LongChat";
   }, [userList, peopleHistory, roomHistory, unreadLastRead, currentUsername]);
+
+  // Unread count for unread tab badge
+  const totalUnreadConversations = useMemo(() => {
+    return userList.filter((chat) => getUnreadCount(chat) > 0).length;
+  }, [userList, peopleHistory, roomHistory, unreadLastRead, currentUsername]);
+
+  // Mark all read handler
+  const handleMarkAllRead = useCallback(() => {
+    const keys = userList
+      .filter((chat) => getUnreadCount(chat) > 0)
+      .map((chat) => conversationKey(chat.type, chat.name));
+    if (keys.length > 0) {
+      dispatch(markAllRead(keys));
+    }
+  }, [dispatch, userList, peopleHistory, roomHistory, unreadLastRead, currentUsername]);
+
+  // Mark unread handler for context menu / hover action
+  const handleMarkUnread = useCallback((chat: ChatTarget) => {
+    const key = conversationKey(chat.type, chat.name);
+    dispatch(markUnread(key));
+  }, [dispatch]);
 
   return (
     <aside className="w-full h-full flex flex-row bg-white select-none">
@@ -326,12 +426,9 @@ export default function LeftSideBar() {
                 key={`1-${chat.name}`}
                 chat={chat}
                 isSelected={isSelected}
-                unreadCount={countUnreadMessages(
-                  roomHistory[chat.name]?.messages,
-                  unreadLastRead[conversationKey(1, chat.name)],
-                  currentUsername
-                )}
+                unreadCount={getUnreadCount(chat)}
                 onSelect={handleSelectChat}
+                onMarkUnread={handleMarkUnread}
               />
             );
           })
@@ -345,6 +442,11 @@ export default function LeftSideBar() {
           onSearchChange={handleSearchChange}
           onAddUser={handleAddUser}
           onAddGroup={handleAddGroup}
+          onClearSearch={handleClearSearch}
+          searchResults={searchResults}
+          showSearchResults={showSearchResults}
+          onFilterChange={setSearchFilters}
+          currentUsername={currentUsername}
         />
 
         {actionError && (
@@ -353,7 +455,12 @@ export default function LeftSideBar() {
           </div>
         )}
 
-        <ChatFilterBar onTabChange={(tab) => setFilterTab(tab)} />
+        <ChatFilterBar
+          onTabChange={(tab) => setFilterTab(tab)}
+          unreadCount={totalUnreadConversations}
+          showMarkAllRead={filterTab === "unread" && totalUnreadConversations > 0}
+          onMarkAllRead={handleMarkAllRead}
+        />
 
         <div className="flex-1 overflow-y-auto divide-y divide-gray-100">
           {loadingUserList && dmChats.length === 0 ? (
@@ -364,6 +471,8 @@ export default function LeftSideBar() {
             <div className="p-6 text-center text-xs text-gray-400">
               {filterTab === "pinned"
                 ? t("noPinnedChats")
+                : filterTab === "unread"
+                ? "Không có hội thoại chưa đọc" // ponytail: hardcode until i18n keys land
                 : t("noChats")}
             </div>
           ) : (
@@ -389,24 +498,19 @@ export default function LeftSideBar() {
                   isPinned={isPinned}
                   avatarUrl={profile?.avatar}
                   displayName={profile?.displayName}
-                  lastMessageText={formatLastMessage(
-                    lastMessage,
-                    currentUsername,
-                    t("you"),
-                    t("attachmentLabel")
-                  )}
-                  unreadCount={countUnreadMessages(
-                    history,
-                    unreadLastRead[conversationKey(0, chat.name)],
-                    currentUsername
-                  )}
+                  lastMessageText={
+                    draftPreviews[`0-${chat.name}`] || formatLastMessage(lastMessage, currentUsername, t("you"), t("attachmentLabel"))
+                  }
+                  unreadCount={getUnreadCount(chat)}
                   onSelect={handleSelectChat}
                   onTogglePin={() => dispatch(togglePinChat({ name: chat.name, type: 0 }))}
+                  onMarkUnread={handleMarkUnread}
                 />
               );
             })
           )}
         </div>
+
       </div>
 
       <SettingsModal

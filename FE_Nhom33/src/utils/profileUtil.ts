@@ -32,6 +32,20 @@ export const isProfileMessage = (rawMessage: string): boolean => {
     }
 };
 
+/**
+ * Tin nhắn hệ thống không nên hiển thị/xuất: envelope profile, trạng thái
+ * avatar/presence, hoặc chuỗi rỗng. Message.tsx và exportChat.ts dùng chung.
+ */
+export const shouldHideMessage = (rawMessage: string): boolean => {
+    if (!rawMessage || !rawMessage.trim()) return true;
+    const trimmed = rawMessage.trim();
+    if (isProfileMessage(trimmed)) return true;
+    if (trimmed.startsWith("[avatar]") || trimmed.startsWith("[presence]")) {
+        return true;
+    }
+    return false;
+};
+
 export const extractProfilesFromMessages = (
     messages: ChatMessage[]
 ): Record<string, UserProfile> => {

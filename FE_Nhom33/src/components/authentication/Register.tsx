@@ -46,12 +46,28 @@ export default function Register() {
     });
   }
 
+  /** Một dòng yêu cầu: dấu ✓ khi đạt, gạch đầu dòng khi chưa. */
+  const rule = (passed: boolean, label: string) => (
+    <li className="flex items-start gap-2 text-sm select-none">
+      <span
+        aria-hidden="true"
+        className={`w-3 shrink-0 text-center leading-5 ${passed ? "text-emerald-600" : "text-gray-400"}`}
+      >
+        {passed ? "✓" : "•"}
+      </span>
+      <span className={`leading-5 transition-colors ${passed ? "text-emerald-600" : "text-gray-600"}`}>
+        {label}
+      </span>
+    </li>
+  );
+
     return (
       <div className="flex min-h-screen items-center justify-center bg-gray-50 p-4">
         <form onSubmit={handleSubmit} className="w-full max-w-sm rounded-2xl border border-gray-200 bg-white p-8 shadow-md">
           <div className="flex flex-col items-center justify-center gap-1 mb-6 select-none">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-indigo-600">LongChat</p>
             <h2 className="text-center text-2xl font-bold text-gray-800">Đăng kí tài khoản</h2>
-            <h3 className="text-center text-1xl text-gray-800">Cùng tham gia trò chuyện với mọi người</h3>
+            <h3 className="text-center text-sm text-gray-500">Cùng tham gia trò chuyện với mọi người</h3>
           </div>
           <div className="flex flex-col gap-0.5">
             <div className="flex flex-col gap-1.5">
@@ -63,14 +79,11 @@ export default function Register() {
                 placeholder="VD: nguyenan_2" 
                 value={username} 
                 onChange={(e) => setUsername(e.target.value.replace(/\s+/g, ""))} 
-                className="w-full rounded-lg border border-gray-300 px-3.5 py-2 text-sm outline-none transition focus:border-blue-950 focus:ring-1 focus:ring-blue-100"/>
+                className="w-full rounded-lg border border-gray-300 px-3.5 py-2 text-sm outline-none transition focus:border-indigo-600 focus:ring-1 focus:ring-indigo-100"/>
             </div>
-            <div className="flex items-center select-none mt-2">
-              <input type="checkbox" disabled
-                checked={rulesUsername.noSpecialChar}
-                className="mr-2 leading-tight"/>
-              <span className={`text-sm leading-none transition-colors ${rulesUsername.noSpecialChar ? "text-emerald-600" : "text-gray-700"}`}>Tên người dùng chỉ bao gồm chữ cái, số và dấu gạch dưới</span>
-            </div>
+            <ul className="mt-1 flex flex-col gap-0.5">
+              {rule(rulesUsername.noSpecialChar, "Tên người dùng chỉ bao gồm chữ cái, số và dấu gạch dưới")}
+            </ul>
             <div className="flex flex-col gap-0.5 mt-4">
                 <div className="flex flex-col gap-1.5">
                     <label className="flex items-center gap-1.5 text-sm font-medium text-gray-700 select-none">
@@ -79,34 +92,14 @@ export default function Register() {
                     placeholder="VD: Nguyenan@2" 
                     value={password}
                     onChange={(e) => setPassword(e.target.value.replace(/\s+/g, ""))}
-                    className="w-full rounded-lg border border-gray-300 px-3.5 py-2 text-sm outline-none transition focus:border-blue-950 focus:ring-1 focus:ring-blue-100"/>
+                    className="w-full rounded-lg border border-gray-300 px-3.5 py-2 text-sm outline-none transition focus:border-indigo-600 focus:ring-1 focus:ring-indigo-100"/>
                 </div>
-                <div className="flex flex-col gap-1.5 mt-2">
-                    <div className="flex items-center select-none">
-                        <input type="checkbox" disabled 
-                        checked={rules.hasMinLength}
-                        className="mr-2 leading-tight"/>
-                        <span className={`text-sm leading-none transition-colors ${rules.hasMinLength ? "text-emerald-600" : "text-gray-700"}`}>Mật khẩu bao gồm ít nhất 8 kí tự</span>
-                    </div>
-                    <div className="flex items-center select-none">
-                        <input type="checkbox" disabled 
-                        checked={rules.hasUpperLower}
-                        className="mr-2 leading-tight"/>
-                        <span className={`text-sm leading-none transition-colors ${rules.hasUpperLower ? "text-emerald-600" : "text-gray-700"}`}>Mật khẩu bao gồm kí tự viết hoa, viết thường</span>
-                    </div>
-                    <div className="flex items-center select-none">
-                        <input type="checkbox" disabled 
-                        checked={rules.hasSpecialChar}
-                        className="mr-2 leading-tight"/>
-                        <span className={`text-sm leading-none transition-colors ${rules.hasSpecialChar ? "text-emerald-600" : "text-gray-700"}`}>Mật khẩu bao gồm kí tự đặc biệt</span>
-                    </div>
-                    <div className="flex items-center select-none">
-                        <input type="checkbox" disabled 
-                        checked={rules.hasNumber}
-                        className="mr-2 leading-tight"/>
-                        <span className={`text-sm leading-none transition-colors ${rules.hasNumber ? "text-emerald-600" : "text-gray-700"}`}>Mật khẩu bao gồm số</span>
-                    </div>
-                </div>
+                <ul className="mt-1 flex flex-col gap-0.5">
+                    {rule(rules.hasMinLength, "Mật khẩu bao gồm ít nhất 8 kí tự")}
+                    {rule(rules.hasUpperLower, "Mật khẩu bao gồm kí tự viết hoa, viết thường")}
+                    {rule(rules.hasSpecialChar, "Mật khẩu bao gồm kí tự đặc biệt")}
+                    {rule(rules.hasNumber, "Mật khẩu bao gồm số")}
+                </ul>
             </div>
             <div className="flex flex-col gap-0.5 mt-4">
                 <div className="flex flex-col gap-1.5">
@@ -116,23 +109,20 @@ export default function Register() {
                     placeholder="VD: Nguyenan@2"
                     value={rePassword}
                     onChange={(e) => setRePassword(e.target.value.replace(/\s+/g, ""))}
-                    className="w-full rounded-lg border border-gray-300 px-3.5 py-2 text-sm outline-none transition focus:border-blue-950 focus:ring-1 focus:ring-blue-100"/>
+                    className="w-full rounded-lg border border-gray-300 px-3.5 py-2 text-sm outline-none transition focus:border-indigo-600 focus:ring-1 focus:ring-indigo-100"/>
                 </div>
-                <div className="flex items-center select-none mt-1">
-                    <input type="checkbox" disabled 
-                    checked={rules.isMatched}
-                    className="mr-2 leading-tight"/>
-                    <span className={`text-sm leading-none transition-colors ${rules.isMatched ? "text-emerald-600" : "text-gray-700"}`}>Phải trùng kí tự nhập mật khẩu</span>
-                </div>
+                <ul className="mt-1 flex flex-col gap-0.5">
+                  {rule(rules.isMatched, "Phải trùng kí tự nhập mật khẩu")}
+                </ul>
             </div>
             {error && (<p className="text-sm text-red-600">{error}</p>)}
             <button type="submit" disabled={loading}
-              className="mt-5 w-full rounded-lg bg-cyan-600 py-2.5 font-medium text-white transition hover:bg-cyan-700 disabled:opacity-60 cursor-pointer">
+              className="mt-5 w-full rounded-lg bg-indigo-600 py-2.5 font-medium text-white transition hover:bg-indigo-700 disabled:opacity-60 cursor-pointer">
               {loading ? "Đang đăng kí..." : "Đăng kí"}
             </button>
             <div className="mt-2 text-center text-sm text-gray-600">
               Đã có tài khoản?{" "}
-              <Link to="/login" className="font-semibold text-cyan-600 hover:text-cyan-700 hover:underline cursor-pointer">
+              <Link to="/login" className="font-semibold text-indigo-600 hover:text-indigo-700 hover:underline cursor-pointer">
                 Đăng nhập ngay
               </Link>
             </div>

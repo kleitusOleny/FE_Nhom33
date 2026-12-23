@@ -14,3 +14,20 @@ The React Compiler is not enabled on this template because of its impact on dev 
 ## Expanding the Oxlint configuration
 
 If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+
+## Demo Mode (Offline)
+
+Run the app with a fully working chat UI and no backend:
+
+```bash
+npm run dev
+# open http://localhost:5173/login?demo
+```
+
+Or set the environment variable:
+
+```bash
+VITE_DEMO_MODE=1 npm run dev
+```
+
+Any username/password works in demo mode. The chat is pre-seeded with 3 users, 1 room, and ~40 messages per conversation covering plain text, markdown, long messages, stickers, images, replies, and date separators.

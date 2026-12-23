@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { BsPeople, BsChevronDown, BsChevronUp } from "react-icons/bs";
 import { useLanguage } from "@/i18n/LanguageContext";
-import type { PinnedMessage } from "@/store/slice/chatSlice";
+import type { ChatMessage, PinnedMessage } from "@/store/slice/chatSlice";
 import {
   QuickActions,
   MediaSection,
@@ -10,6 +10,8 @@ import {
   PinnedSection,
   PrivacySection,
   InviteLinkSection,
+  SavedMessagesSection,
+  ConversationToolsSection,
   type SharedFile,
   type SharedLink,
 } from "./SharedSections.tsx";
@@ -35,6 +37,11 @@ interface GroupChatInfoProps {
   isActive?: boolean;
   onLeaveGroup?: () => void;
   leaveError?: string | null;
+  conversationKey?: string;
+  messages?: ChatMessage[];
+  currentUsername?: string;
+  isArchived?: boolean;
+  onToggleArchive?: () => void;
 }
 
 export default function GroupChatInfo({
@@ -50,6 +57,11 @@ export default function GroupChatInfo({
   isActive = true,
   onLeaveGroup,
   leaveError,
+  conversationKey = "",
+  messages = [],
+  currentUsername = "",
+  isArchived = false,
+  onToggleArchive,
 }: GroupChatInfoProps) {
   const { t } = useLanguage();
   const [openMembers, setOpenMembers] = useState(true);
@@ -158,6 +170,14 @@ export default function GroupChatInfo({
 
       <MediaSection media={media} />
       <InviteLinkSection roomName={groupName} />
+      <SavedMessagesSection conversationKey={conversationKey} />
+      <ConversationToolsSection
+        conversationName={groupName}
+        messages={messages}
+        currentUsername={currentUsername}
+        isArchived={isArchived}
+        onToggleArchive={onToggleArchive}
+      />
       <FilesSection files={files} />
       <LinksSection links={links} />
       <PrivacySection
